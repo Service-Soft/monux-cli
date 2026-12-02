@@ -2,7 +2,7 @@ import { describe, beforeEach, jest, test, expect, afterEach } from '@jest/globa
 
 import { FileMockUtilities, getMockConstants, MockConstants, inquireMock } from '../../__testing__';
 import { DockerUtilities, FullyParsedDockerService } from '../../docker';
-import { CPUtilities, InquirerUtilities, PathUtilities } from '../../encapsulation';
+import { CPUtilities, InquirerUtilities, LogUtilities, PathUtilities } from '../../encapsulation';
 import { DownCommand } from '../down';
 import { UpCommand } from './up.command';
 
@@ -56,6 +56,40 @@ describe('UpCommand', () => {
         await new DownCommand().start(['d', 'up-command']);
         expect((await DockerUtilities.findServices(false)).length).toEqual(runningBefore);
     }, 40000 /** We call up and down twice. */);
+
+    // up alone kept the patch of a tag it pulled first, like traefik:v3.7, so security fixes never arrived
+    test('pulls the images and the base images of the ones it builds before it starts them', async () => {
+        const exec: jest.SpiedFunction<typeof CPUtilities.exec> = jest.spyOn(CPUtilities, 'exec');
+
+        await new UpCommand().start(['u']);
+        await new DownCommand().start(['d']);
+
+        const commands: string[] = exec.mock.calls.map(([command]) => command);
+        const pull: number = commands.findIndex(c => c.endsWith(' pull --ignore-buildable'));
+        const build: number = commands.findIndex(c => c.endsWith(' build --pull'));
+        const up: number = commands.findIndex(c => c.endsWith(' up --build -d'));
+        expect(pull).toBeGreaterThan(-1);
+        expect([pull < build, build < up]).toEqual([true, true]);
+    }, 40000 /** We pull, call up and down. */);
+
+    test('starts with the images there are when it cannot pull, like offline', async () => {
+        const exec: (command: string, output?: boolean) => Promise<void> = CPUtilities.exec.bind(CPUtilities);
+        // the registry is out of reach
+        jest.spyOn(CPUtilities, 'exec').mockImplementation(async (command, output) => {
+            if (command.endsWith(' pull --ignore-buildable')) {
+                throw new Error('Error response from daemon: Get "https://registry-1.docker.io/v2/": dial tcp: lookup registry-1.docker.io: no such host');
+            }
+            await exec(command, output);
+        });
+        const warning: jest.SpiedFunction<typeof LogUtilities.warning> = jest.spyOn(LogUtilities, 'warning');
+        const runningBefore: number = (await DockerUtilities.findServices(false)).length;
+
+        await new UpCommand().start(['u']);
+
+        expect((await DockerUtilities.findServices(false)).length).toEqual(runningBefore + 1);
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining('Could not pull the latest images'));
+        await new DownCommand().start(['d']);
+    }, 20000 /** We call up and down. */);
 
     afterEach(() => {
         jest.restoreAllMocks();

@@ -1,10 +1,10 @@
 import { CLI_BASE_COMMAND, DEV_DOCKER_COMPOSE_FILE_NAME, ENV_FILE_NAME, ENV_PUBLIC_FILE_NAME } from '../../constants';
 import { DockerComposeFileName, DockerUtilities, FullyParsedDockerService } from '../../docker';
-import { CPUtilities, InquirerUtilities, ProcessUtilities, PathUtilities } from '../../encapsulation';
+import { CPUtilities, InquirerUtilities, LogUtilities, ProcessUtilities, PathUtilities } from '../../encapsulation';
 import { WorkspaceUtilities } from '../../workspace';
 import { UnrecordedZibriVersion, ZibriUtilities } from '../../zibri';
 import { BaseCommand } from '../base-command.model';
-import { PrepareCommand, prepareConfigQuestions } from '../prepare';
+import { getPrepareConfigQuestions, PrepareCommand } from '../prepare';
 import { UpConfiguration } from './up-configuration.model';
 
 /**
@@ -23,8 +23,27 @@ export class UpCommand extends BaseCommand<UpConfiguration> {
         const envFiles: string = [ENV_FILE_NAME, ENV_PUBLIC_FILE_NAME]
             .map(f => `--env-file ${PathUtilities.resolve(input.rootDir, f)}`)
             .join(' ');
-        const options: string = `-f ${dockerFile} -p ${input.projectName} ${envFiles}`;
-        await CPUtilities.exec(`docker compose ${options} up --build -d`);
+        const compose: string = `docker compose -f ${dockerFile} -p ${input.projectName} ${envFiles}`;
+        await this.pullImages(compose);
+        await CPUtilities.exec(`${compose} up --build -d`);
+    }
+
+    /**
+     * Pulls the images of the services, like traefik:v3.7, and builds the ones of the workspace on the latest of their
+     * base images, like node:24-slim. Up alone keeps the patch of a tag pulled first, so security fixes never arrived.
+     * Without a connection, like on a laptop offline, it warns and the services start with the images there are.
+     * @param compose - The docker compose command of the workspace, with its files and environment.
+     */
+    private async pullImages(compose: string): Promise<void> {
+        try {
+            await CPUtilities.exec(`${compose} pull --ignore-buildable`);
+            await CPUtilities.exec(`${compose} build --pull`);
+        }
+        catch {
+            LogUtilities.warning(
+                'Could not pull the latest images. Starting with the images on this machine, which may lack security fixes'
+            );
+        }
     }
 
     /**
@@ -68,7 +87,8 @@ export class UpCommand extends BaseCommand<UpConfiguration> {
             );
         }
 
-        const fileName: DockerComposeFileName = (await InquirerUtilities.prompt(prepareConfigQuestions)).fileName;
+        const composeFileNames: DockerComposeFileName[] = await DockerUtilities.resolveComposeFileNames(rootDir);
+        const fileName: DockerComposeFileName = (await InquirerUtilities.prompt(getPrepareConfigQuestions(composeFileNames))).fileName;
         const dockerFilePath: string | undefined = this.getDockerFilePath(service, fileName);
         return {
             fileName,

@@ -25,13 +25,21 @@ const choices: Record<EnvValue, DockerComposeFileName> = {
 };
 
 /**
- * Questions for getting the environment to run in.
+ * Gets the questions for getting the environment to run in, which offer only the environments the workspace has.
+ * @param composeFileNames - The compose files of the workspace, see DockerUtilities.resolveComposeFileNames.
+ * @returns The questions.
  */
-export const prepareConfigQuestions: QuestionsFor<Omit<PrepareConfig, 'dockerFilePath' | 'rootDir'>> = {
-    fileName: {
-        type: 'select',
-        name: 'fileName',
-        message: 'env',
-        choices: Object.entries(choices).map(choice => ({ name: choice[0], value: choice[1] }))
-    }
-};
+export function getPrepareConfigQuestions(
+    composeFileNames: DockerComposeFileName[]
+): QuestionsFor<Omit<PrepareConfig, 'dockerFilePath' | 'rootDir'>> {
+    return {
+        fileName: {
+            type: 'select',
+            name: 'fileName',
+            message: 'env',
+            choices: Object.entries(choices)
+                .filter(choice => composeFileNames.includes(choice[1]))
+                .map(choice => ({ name: choice[0], value: choice[1] }))
+        }
+    };
+}

@@ -1,5 +1,5 @@
 import { AngularJson, AngularLanguage, AngularUtilities, LocalizationUtilities } from '../../../angular';
-import { ANGULAR_JSON_FILE_NAME, APPS_DIRECTORY_NAME, DOCKER_FILE_NAME, ENVIRONMENT_MODEL_TS_FILE_NAME } from '../../../constants';
+import { ANGULAR_JSON_FILE_NAME, APPS_DIRECTORY_NAME, DOCKER_FILE_NAME, ENVIRONMENT_MODEL_TS_FILE_NAME, FONT_AWESOME_ICON_PACKAGES } from '../../../constants';
 import { DockerUtilities } from '../../../docker';
 import { FsUtilities, JsonUtilities, LogUtilities, Path, PathUtilities, QuestionsFor } from '../../../encapsulation';
 import { DefaultEnvKeys, EnvUtilities } from '../../../env';
@@ -136,7 +136,7 @@ export class AddAngularCommand extends BaseAddCommand<AddAngularConfiguration> {
         await this.installDependencies(config.name);
         await this.updatePackageJson(config);
         await this.updateAngularJson(root, config.name);
-        await LocalizationUtilities.configure(root, config.name, languages);
+        await LocalizationUtilities.configure(root, config.name, languages, config.port);
         await EslintUtilities.addLintScripts(root);
 
         await this.addToCompose(root, config);
@@ -212,6 +212,7 @@ export class AddAngularCommand extends BaseAddCommand<AddAngularConfiguration> {
             NpmPackage.SERVICE_SOFT_NGX_ERROR_HANDLING,
             NpmPackage.SERVICE_SOFT_NGX_PERSISTENCE_LOGGER,
             NpmPackage.SERVICE_SOFT_NGX_ENTITY,
+            NpmPackage.SERVICE_SOFT_NGX_CHANGE_SETS,
             NpmPackage.ANGULAR_ARIA,
             NpmPackage.ZIBRI_CONTRACT,
             NpmPackage.UQR,
@@ -237,6 +238,8 @@ export class AddAngularCommand extends BaseAddCommand<AddAngularConfiguration> {
                 [name]: {
                     architect: {
                         build: {
+                            // the files of one icon each, see FONT_AWESOME_ICON_PACKAGES
+                            options: { allowedCommonJsDependencies: FONT_AWESOME_ICON_PACKAGES },
                             configurations: {
                                 production: {
                                     budgets: [

@@ -22,7 +22,11 @@ export type ServiceResponse = {
     /**
      * The body of the answer.
      */
-    body: string
+    body: string,
+    /**
+     * Where the answer redirects to, for a redirect.
+     */
+    location?: string
 };
 
 /**
@@ -47,9 +51,14 @@ export type ServiceRequest = {
      */
     https?: boolean,
     /**
-     * The fields of a form the request posts, like a browser does. Without them, the request is a GET.
+     * The fields of a form the request posts, like a browser does. Without them and without content, the request is
+     * a GET.
      */
     form?: Record<string, string>,
+    /**
+     * The content of a file the request puts, like a WebDAV client uploading it.
+     */
+    content?: string,
     /**
      * The user and the password of basic auth.
      */
@@ -154,7 +163,7 @@ export abstract class RunningWorkspaceUtilities {
             host: '127.0.0.1',
             port: serviceRequest.port,
             path: serviceRequest.path,
-            method: form == undefined ? 'GET' : 'POST',
+            method: this.resolveMethod(serviceRequest),
             headers: {
                 host: serviceRequest.host,
                 ...credentials == undefined ? {} : { authorization: `Basic ${credentials}` },
@@ -168,14 +177,21 @@ export abstract class RunningWorkspaceUtilities {
                 let body: string = '';
                 response.setEncoding('utf8');
                 response.on('data', (chunk: string) => body += chunk);
-                response.on('end', () => resolve({ status: response.statusCode ?? 0, body }));
+                response.on('end', () => resolve({ status: response.statusCode ?? 0, body, location: response.headers.location }));
             };
             const outgoing: ClientRequest = serviceRequest.https === true
                 ? httpsRequest(options, onResponse)
                 : httpRequest(options, onResponse);
             outgoing.on('error', () => resolve({ status: 0, body: '' }));
-            outgoing.end(form);
+            outgoing.end(form ?? serviceRequest.content);
         });
+    }
+
+    private static resolveMethod(serviceRequest: ServiceRequest): string {
+        if (serviceRequest.form != undefined) {
+            return 'POST';
+        }
+        return serviceRequest.content == undefined ? 'GET' : 'PUT';
     }
 
     /**

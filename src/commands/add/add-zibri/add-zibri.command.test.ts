@@ -40,6 +40,8 @@ describe('AddZibriCommand', () => {
             ?.split('=')[1] ?? '';
         expect(secret).toHaveLength(64);
         expect(environment).not.toContain(secret);
+        // the environment model imports from the root of the workspace, which TypeScript 6 only compiles inside the rootDir
+        expect(await FsUtilities.readFile(PathUtilities.resolve(apiPath, 'tsconfig.json'))).toContain('"rootDir": "../.."');
 
         const compose: string = await FsUtilities.readFile(mockConstants.DOCKER_COMPOSE_YAML);
         expect(compose).toContain('            - ./apps/api/.env');
@@ -48,6 +50,14 @@ describe('AddZibriCommand', () => {
         const applicationOptions: string = await FsUtilities.readFile(PathUtilities.resolve(apiPath, 'src', 'application-options.base.ts'));
         expect(applicationOptions).toContain('        AppAuthController,\n        UserController,\n        TenantController,\n        InvitationController,\n        RoleController,\n        LogController\n    ],');
         expect(applicationOptions).not.toContain('additionalAllowedHeaders');
+        // behind traefik, a rate limit counts by the address of the client rather than by the one of traefik
+        expect(applicationOptions).toContain('trustProxy: env.environment === \'production\' ? 1 : false');
+        // every value is read through the typed env, from the environment of the workspace, and none by a name
+        const env: string = await FsUtilities.readFile(PathUtilities.resolve(apiPath, 'src', 'env.ts'));
+        expect(env).toContain('export const env: Env = {');
+        expect(env).toContain('acceptInvitationUrl: `${environment.api_base_url}/${AppPage.ACCEPT_INVITATION}`');
+        expect(env).not.toMatch(/requireEnv|optionalEnv|process\.env|DB_HOST/);
+        expect(await FsUtilities.readFile(PathUtilities.resolve(apiPath, 'src', 'providers.ts'))).toContain('acceptInvitationUrl: env.acceptInvitationUrl,');
         expect(await FsUtilities.exists(PathUtilities.resolve(apiPath, '.env.example'))).toBe(false);
 
         // what the api and its apps agree on is in its contract library, which the api builds first, also in its image

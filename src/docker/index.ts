@@ -1,5 +1,6 @@
 export * from './docker.utilities';
 export * from './compose-file.model';
+export * from './traefik-middleware.model';
 export * from './docker-labels.enum';
 export * from './stringified-docker-service.model';
 export * from './is-docker-compose-file-name.function';

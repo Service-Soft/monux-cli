@@ -1,4 +1,4 @@
-import { FsUtilities, LogUtilities, Path, PathUtilities, Question } from '../encapsulation';
+import { FsUtilities, JsonUtilities, LogUtilities, Path, PathUtilities, Question } from '../encapsulation';
 import { NpmUtilities } from '../npm';
 import { TemplatePlaceholders } from '../templates';
 import { TsConfig, TsConfigUtilities } from '../tsconfig';
@@ -83,8 +83,9 @@ export abstract class LocalizationUtilities {
      * @param root - The directory of the project.
      * @param name - The name of the project.
      * @param languages - The languages of the project.
+     * @param port - The port of its dev server, the one of the first language.
      */
-    static async configure(root: Path, name: string, languages: AngularLanguage[]): Promise<void> {
+    static async configure(root: Path, name: string, languages: AngularLanguage[], port: number): Promise<void> {
         // the lint checks the code with the types of $localize, like the build
         const tsConfigPath: Path = PathUtilities.resolve(root, 'tsconfig.eslint.json');
         const tsConfig: TsConfig = await FsUtilities.parseFileAs(tsConfigPath);
@@ -95,6 +96,27 @@ export abstract class LocalizationUtilities {
         const locales: [string, AngularJsonLocale][] = translated.map(l => {
             return [l.code, { translation: this.resolveTranslationPath(l), subPath: l.subPath }];
         });
+        // the dev server builds one language: "npm start" the first, on the port of the project, "npm run start:<code>"
+        // each other one, on the ports after it. Below its subPath, like the build, so the links of the language
+        // switcher and of the pages are the ones of production. Each forwards the paths of the other languages to
+        // their dev servers, so the switcher works while they all run
+        const devConfigurations: [string, AngularLanguage, number][] = [
+            ['development', source, port],
+            ...translated.map((l, index): [string, AngularLanguage, number] => [`development-${l.code}`, l, port + index + 1])
+        ];
+        if (translated.length) {
+            for (const [, language] of devConfigurations) {
+                await FsUtilities.createFile(
+                    PathUtilities.resolve(root, this.resolveProxyFileName(language)),
+                    JsonUtilities.stringify(Object.fromEntries(devConfigurations
+                        .filter(([, other]) => other !== language)
+                        .map(([, other, otherPort]) => [
+                            `^/${other.subPath}(/|\\?|$)`,
+                            { target: `http://localhost:${otherPort}`, ws: true }
+                        ])))
+                );
+            }
+        }
         const angularJson: DeepPartial<AngularJson> = {
             projects: {
                 [name]: {
@@ -106,8 +128,29 @@ export abstract class LocalizationUtilities {
                         build: {
                             // a build of every language, each with its texts filled in
                             options: { localize: true },
-                            // the dev server builds one language, at the root. Another one to check its translation
-                            configurations: { development: { localize: [source.code] } }
+                            configurations: Object.fromEntries(devConfigurations.map(([configuration, l]) => [
+                                configuration,
+                                {
+                                    ...configuration === 'development'
+                                        ? {}
+                                        : { extractLicenses: false, optimization: false, sourceMap: true },
+                                    localize: [l.code],
+                                    baseHref: l.subPath === '' ? '/' : `/${l.subPath}/`
+                                }
+                            ]))
+                        },
+                        serve: {
+                            // with localize, Angular fills in the texts while it builds and leaves out the runtime of
+                            // $localize. The dependencies the dev server prebundles skip that build, so the texts of a
+                            // library like ngx-navigation called a $localize that did not exist, and every page
+                            // rendered on the server failed. Without prebundling, they are built like in production
+                            options: { prebundle: false },
+                            configurations: translated.length
+                                ? Object.fromEntries(devConfigurations.map(([configuration, l]) => [
+                                    configuration,
+                                    { buildTarget: `${name}:build:${configuration}`, proxyConfig: this.resolveProxyFileName(l) }
+                                ]))
+                                : {}
                         }
                     }
                 }
@@ -115,8 +158,15 @@ export abstract class LocalizationUtilities {
         };
         await AngularUtilities.updateAngularJson(PathUtilities.resolve(root, 'angular.json'), angularJson);
         await NpmUtilities.updatePackageJson(name, {
-            // the texts marked for translation, into the translation of every other language, see scripts/translations.mjs
-            scripts: { i18n: 'ng extract-i18n --output-path src/locale && node scripts/translations.mjs' }
+            scripts: {
+                // the texts marked for translation, into the translation of every other language, see
+                // scripts/translations.mjs
+                i18n: 'ng extract-i18n --output-path src/locale && node scripts/translations.mjs',
+                ...Object.fromEntries(devConfigurations.slice(1).map(([configuration, l, languagePort]) => [
+                    `start:${l.code}`,
+                    `npm run prestart --if-present && ng serve --port ${languagePort} --configuration ${configuration}`
+                ]))
+            }
         });
     }
 
@@ -158,5 +208,10 @@ export abstract class LocalizationUtilities {
 
     private static resolveTranslationPath(language: AngularLanguage): string {
         return `src/locale/messages.${language.code}.xlf`;
+    }
+
+    // what the dev server of a language forwards to the ones of the other languages
+    private static resolveProxyFileName(language: AngularLanguage): string {
+        return `proxy.${language.code}.json`;
     }
 }

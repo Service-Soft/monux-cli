@@ -1,3 +1,3 @@
 /* eslint-disable jsdoc/require-jsdoc */
 export * from './prepare.command';
-export { prepareConfigQuestions } from './prepare-config.model';
+export { getPrepareConfigQuestions } from './prepare-config.model';

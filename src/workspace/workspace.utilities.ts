@@ -1,5 +1,5 @@
 import { AddType } from '../commands/add/models/add-type.enum';
-import { APPS_DIRECTORY_NAME, LIBS_DIRECTORY_NAME, WORKSPACE_FILE_NAME } from '../constants';
+import { APPS_DIRECTORY_NAME, LIBS_DIRECTORY_NAME, STAGE_DOCKER_COMPOSE_FILE_NAME, WORKSPACE_FILE_NAME } from '../constants';
 import { CPUtilities, Dirent, FsUtilities, JsonUtilities, PathUtilities, Path } from '../encapsulation';
 import { WorkspaceConfig } from './workspace-config.model';
 
@@ -58,6 +58,15 @@ export abstract class WorkspaceUtilities {
     static async findProjectType(name: string, rootDir: string): Promise<AddType | undefined> {
         const config: WorkspaceConfig | undefined = await this.getConfig(PathUtilities.resolve(rootDir, WORKSPACE_FILE_NAME));
         return config?.projects?.[name]?.type;
+    }
+
+    /**
+     * Whether the workspace has a stage environment, which it has exactly when its stage.docker-compose.yaml exists.
+     * @param rootDir - The directory of the Monux monorepo. Defaults to the current directory.
+     * @returns True when the workspace has a stage environment.
+     */
+    static async hasStage(rootDir: string = PathUtilities.resolve('.')): Promise<boolean> {
+        return await FsUtilities.exists(PathUtilities.resolve(rootDir, STAGE_DOCKER_COMPOSE_FILE_NAME));
     }
 
     /**

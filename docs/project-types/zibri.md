@@ -22,13 +22,20 @@ Run [`mx add`](../projects.md#adding-a-project-with-mx-add) and choose the type 
 |---|---|
 | The api | `apps/<name>`, a zibri project as `zi new` generates it |
 | Its contract library | `libs/<name>-contract`, such as `libs/api-contract`, with the package name `@<workspace>/<name>-contract` |
-| Its service | `local.docker-compose.yaml`, `stage.docker-compose.yaml` and `docker-compose.yaml`, with the volume `<name>-zibri` for the files zibri writes, such as uploads |
+| Its service | `local.docker-compose.yaml`, `docker-compose.yaml` and, in a workspace with stage, `stage.docker-compose.yaml`, with the volume `<name>-zibri` for the files zibri writes, such as uploads |
 | Its secrets | `.env`: `<name>_jwt_access_secret`, `<name>_jwt_refresh_secret`, `<name>_master_key`, `<name>_default_user_email` and `<name>_default_user_password` |
 | The mail server | `.env`: `webserver_mail_host`, `webserver_mail_port`, `webserver_mail_user` and `webserver_mail_password`, which every api of the workspace shares. Empty, see [Sending mails](#sending-mails) |
+| What the api reads | `env` in `src/env.ts`, typed, with its values from the environment of the workspace, such as `env.db.host`. A value of your own gets a property in `Env` and its value in `env`, see [Reading values in a project](../environment.md#reading-values-in-a-project) |
+
+Wherever the api runs in docker, traefik is the one proxy in front of it and the only way to it. The api trusts it with
+`security.trustProxy: 1`, so a rate limit counts by the address of the client that traefik passes on, rather than
+counting every client as traefik. In development nothing is in front of the api, and it trusts no proxy.
 
 The contract library holds what the api and its apps agree on: the names of the permissions and roles, the models the
 api answers with and the paths of its routes. Both import it by its package name, so a change to a permission is a
-compile error in every project that uses it.
+compile error in every project that uses it. A model is named `XModel` there, like `UserModel`, and a project that
+needs a class of it writes `X implements XModel`, like the `User` entity of the api, so a property one side changes is
+a compile error on the other.
 
 ## Features
 

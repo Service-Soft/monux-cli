@@ -4,6 +4,7 @@ import { DockerComposeFileName } from '../docker';
 import { FileLine, FsUtilities, JsonUtilities, PathUtilities, Path } from '../encapsulation';
 import { ParseObjectResult, TsUtilities } from '../ts';
 import { KeyValue, OmitStrict } from '../types';
+import { filterAsync } from '../utilities';
 import { WorkspaceProject, WorkspaceUtilities } from '../workspace';
 import { DefaultEnvKeys } from './default-environment-keys';
 import { EnvironmentVariableKey } from './environment-variable-key.model';
@@ -76,6 +77,10 @@ export enum EnvValidationErrorMessage {
 // Its user and password stay optional, as a mail server may take mails without them
 const REQUIRED_WHERE_DEPLOYED_KEYS: EnvironmentVariableKey[] = [DefaultEnvKeys.WEBSERVER_MAIL_HOST, DefaultEnvKeys.WEBSERVER_MAIL_PORT];
 
+// the case for stage.docker-compose.yaml in a calculation of the global environment model: with the comment line above
+// it, which is the eslint-disable of that line, and with its block, unless it falls through to the next case
+const STAGE_CALCULATION_CASE: RegExp = /(\n[\t ]*\/\/[^\n]*)?\n([\t ]*)case 'stage\.docker-compose\.yaml':( \{\n[\s\S]*?\n\2\})?/g;
+
 /**
  * Provides functionality around handling environment variables.
  */
@@ -87,7 +92,11 @@ export abstract class EnvUtilities {
      * @param rootDir - The directory of the Monux monorepo.
      */
     static async buildEnvironmentFiles(fileName: DockerComposeFileName, rootDir: string): Promise<void> {
-        const apps: WorkspaceProject[] = await WorkspaceUtilities.getProjects('apps', rootDir);
+        // the apps that declare the values they read. One without, like Nextcloud, gets its values from its compose service
+        const apps: WorkspaceProject[] = await filterAsync(
+            await WorkspaceUtilities.getProjects('apps', rootDir),
+            a => FsUtilities.exists(PathUtilities.resolve(a.path, 'src', 'environment', ENVIRONMENT_MODEL_TS_FILE_NAME))
+        );
         await Promise.all(apps.map(a => this.buildEnvironmentFileForApp(a, true, fileName, rootDir)));
     }
 
@@ -478,16 +487,32 @@ export abstract class EnvUtilities {
     /**
      * Initializes environment variables inside the monorepo.
      * @param prodRootDomain - The root domain used in prod.
-     * @param stageRootDomain - The root domain used on stage.
-     * @param basicAuthUser - The basic auth username.
-     * @param basicAuthPassword - The basic auth password.
+     * @param stageRootDomain - The root domain used on stage, undefined for a workspace without a stage environment.
+     * @param basicAuthUser - The basic auth username, only written for a workspace with a stage environment.
+     * @param basicAuthPassword - The basic auth password, only written for a workspace with a stage environment.
      */
-    static async init(prodRootDomain: string, stageRootDomain: string, basicAuthUser: string, basicAuthPassword: string): Promise<void> {
+    static async init(
+        prodRootDomain: string,
+        stageRootDomain: string | undefined,
+        basicAuthUser: string,
+        basicAuthPassword: string
+    ): Promise<void> {
         await this.createEnvFiles(prodRootDomain, stageRootDomain, basicAuthUser, basicAuthPassword);
-        await this.createGlobalEnvironmentModel();
+        await this.createGlobalEnvironmentModel(stageRootDomain != undefined);
     }
 
-    private static async createGlobalEnvironmentModel(): Promise<void> {
+    private static async createGlobalEnvironmentModel(hasStage: boolean): Promise<void> {
+        const staticVariableKeys: EnvironmentVariableKey[] = [
+            DefaultEnvKeys.PROD_ROOT_DOMAIN,
+            ...hasStage ? [DefaultEnvKeys.STAGE_ROOT_DOMAIN, DefaultEnvKeys.BASIC_AUTH_USER, DefaultEnvKeys.BASIC_AUTH_PASSWORD] : []
+        ];
+        const composeFileNames: DockerComposeFileName[] = [
+            PROD_DOCKER_COMPOSE_FILE_NAME,
+            DEV_DOCKER_COMPOSE_FILE_NAME,
+            LOCAL_DOCKER_COMPOSE_FILE_NAME,
+            ...hasStage ? [STAGE_DOCKER_COMPOSE_FILE_NAME] : []
+        ];
+        const composeFileNameUnion: string = composeFileNames.map(f => `'${f}'`).join(' | ');
         await FsUtilities.createFile(
             PathUtilities.resolve(GLOBAL_ENVIRONMENT_MODEL_FILE_NAME),
             [
@@ -496,10 +521,7 @@ export abstract class EnvUtilities {
                 '* This is also used by the "mx prepare" command to validate the .env-file and create the project environment.ts files',
                 '*/',
                 'type StaticGlobalEnvironment = {',
-                `\t${DefaultEnvKeys.PROD_ROOT_DOMAIN}: string,`,
-                `\t${DefaultEnvKeys.STAGE_ROOT_DOMAIN}: string,`,
-                `\t${DefaultEnvKeys.BASIC_AUTH_USER}: string,`,
-                `\t${DefaultEnvKeys.BASIC_AUTH_PASSWORD}: string`,
+                staticVariableKeys.map(k => `\t${k}: string`).join(',\n'),
                 '};',
                 '',
                 '/**',
@@ -514,8 +536,9 @@ export abstract class EnvUtilities {
                 '',
                 'export type GlobalEnvironment = StaticGlobalEnvironment & CalculatedGlobalEnvironment;',
                 '',
-                // eslint-disable-next-line stylistic/max-len
-                'type DockerComposeFileName = \'docker-compose.yaml\' | \'dev.docker-compose.yaml\' | \'local.docker-compose.yaml\' | \'stage.docker-compose.yaml\';',
+                `type DockerComposeFileName = ${composeFileNameUnion};`,
+                // a workspace without stage keeps it as an environment its projects know, as the templates compare with
+                // it, such as a website that keeps crawlers out on stage. Nothing calculates it there.
                 'type Env = \'dev\' | \'local\' | \'stage\' | \'prod\';',
                 '',
                 '/**',
@@ -536,9 +559,13 @@ export abstract class EnvUtilities {
                 `\t\t\tcase '${LOCAL_DOCKER_COMPOSE_FILE_NAME}': {`,
                 '\t\t\t\treturn \'local\';',
                 '\t\t\t}',
-                `\t\t\tcase '${STAGE_DOCKER_COMPOSE_FILE_NAME}': {`,
-                '\t\t\t\treturn \'stage\';',
-                '\t\t\t}',
+                ...hasStage
+                    ? [
+                        `\t\t\tcase '${STAGE_DOCKER_COMPOSE_FILE_NAME}': {`,
+                        '\t\t\t\treturn \'stage\';',
+                        '\t\t\t}'
+                    ]
+                    : [],
                 `\t\t\tcase '${PROD_DOCKER_COMPOSE_FILE_NAME}': {`,
                 '\t\t\t\treturn \'prod\';',
                 '\t\t\t}',
@@ -551,17 +578,20 @@ export abstract class EnvUtilities {
 
     private static async createEnvFiles(
         prodRootDomain: string,
-        stageRootDomain: string,
+        stageRootDomain: string | undefined,
         basicAuthUser: string,
         basicAuthPassword: string
     ): Promise<void> {
-        await FsUtilities.createFile(PathUtilities.resolve(ENV_FILE_NAME), [
-            `${DefaultEnvKeys.BASIC_AUTH_USER}=${basicAuthUser}`,
-            `${DefaultEnvKeys.BASIC_AUTH_PASSWORD}=${basicAuthPassword}`
-        ]);
+        // the basic auth is the one of stage, so a workspace without stage starts with an empty .env
+        await FsUtilities.createFile(
+            PathUtilities.resolve(ENV_FILE_NAME),
+            stageRootDomain == undefined
+                ? []
+                : [`${DefaultEnvKeys.BASIC_AUTH_USER}=${basicAuthUser}`, `${DefaultEnvKeys.BASIC_AUTH_PASSWORD}=${basicAuthPassword}`]
+        );
         await FsUtilities.createFile(PathUtilities.resolve(ENV_PUBLIC_FILE_NAME), [
             `${DefaultEnvKeys.PROD_ROOT_DOMAIN}=${prodRootDomain}`,
-            `${DefaultEnvKeys.STAGE_ROOT_DOMAIN}=${stageRootDomain}`
+            ...stageRootDomain == undefined ? [] : [`${DefaultEnvKeys.STAGE_ROOT_DOMAIN}=${stageRootDomain}`]
         ]);
     }
 
@@ -772,11 +802,16 @@ export abstract class EnvUtilities {
         definition.result[variable.key] = variable.value;
 
         const stringifiedObject: string = ` ${JsonUtilities.stringifyAsTs(definition.result)};`;
+        // the calculations of Monux have a case for stage. The DockerComposeFileName of a workspace without stage has no
+        // stage.docker-compose.yaml, so that case would not compile there, and it reads variables the workspace lacks
+        const calculations: string = await WorkspaceUtilities.hasStage()
+            ? stringifiedObject
+            : stringifiedObject.replaceAll(STAGE_CALCULATION_CASE, '');
 
         await FsUtilities.replaceInFile(
             environmentModelFilePath,
             definition.contentString,
-            stringifiedObject
+            calculations
         );
     }
 }

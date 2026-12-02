@@ -18,8 +18,8 @@ Run [`mx add`](../projects.md#adding-a-project-with-mx-add) and choose the type 
 | `Allow AI models to train on its content? Assistants that look a page up to answer may either way` | Whether `robots.txt` lets the crawlers of AI training in. No by default |
 
 The website is in `apps/<name>`, with a home page, an imprint and a privacy page. Its service is in
-`local.docker-compose.yaml`, `stage.docker-compose.yaml` and `docker-compose.yaml`, with basic auth in front of it on
-stage.
+`local.docker-compose.yaml`, `docker-compose.yaml` and, in a workspace with stage, `stage.docker-compose.yaml`, where
+basic auth is in front of it.
 
 | Script | What it does |
 |---|---|
@@ -74,9 +74,13 @@ The trackings are set up in `src/app/tracking.provider.ts`. To drop them, remove
 
 ## Loading fast
 
-The website is checked against the budgets in `angular.json` on every build, which fails when a page gets too heavy.
-The build also cuts the fonts in `public/fonts` down to the letters the website uses, so a visitor downloads only
-those.
+Every build checks how much each page loads before it is shown, its scripts, stylesheets and preloaded chunks: it warns
+beyond 450kB and fails beyond 550kB, the `INITIAL_BUDGET` of `scripts/postbuild.mjs`. The check runs there rather than
+in `angular.json`, as `ng build` measures the stylesheet before the postbuild cuts it down to the classes in use.
+The budget for the styles of a component stays in `angular.json`.
+The build also cuts the fonts in `src/fonts` down to the letters the website uses, so a visitor downloads only
+those. `src/fonts.css` declares them with relative urls: the build copies them into the folder of every language, where
+an absolute url like `/fonts/brand.woff2` would not find them.
 
 Only files whose name changes with their content, such as the bundles, are cached for long. Everything else is
 revalidated on every visit.

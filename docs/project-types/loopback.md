@@ -19,8 +19,8 @@ Run [`mx add`](../projects.md#adding-a-project-with-mx-add) and choose the type 
 
 [The database prompts](../projects.md#choosing-the-database) follow. A LoopBack api uses Postgres.
 
-The api is in `apps/<name>`. Its service is in `local.docker-compose.yaml`, `stage.docker-compose.yaml` and
-`docker-compose.yaml`. Its image updates the schema of the database with the migrate script of LoopBack before it
+The api is in `apps/<name>`. Its service is in `local.docker-compose.yaml`, `docker-compose.yaml` and, in a workspace
+with stage, `stage.docker-compose.yaml`. Its image updates the schema of the database with the migrate script of LoopBack before it
 starts the api.
 
 | Script | What it does |

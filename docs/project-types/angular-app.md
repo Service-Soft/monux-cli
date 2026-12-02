@@ -17,8 +17,8 @@ Add a zibri api first. Then run [`mx add`](../projects.md#adding-a-project-with-
 | `Name of the app, as its titles show it` | The name in the navbar and in the title of every page. The name of the project in Pascal case by default |
 | `Languages of the app, the one it is written in first, like "en, de"` | See [Localization](../localization.md). `en` by default |
 
-The app is in `apps/<name>`. Its service is in `local.docker-compose.yaml`, `stage.docker-compose.yaml` and
-`docker-compose.yaml`, with basic auth in front of it on stage. The api learns the URL of the app: its mails link to
+The app is in `apps/<name>`. Its service is in `local.docker-compose.yaml`, `docker-compose.yaml` and, in a workspace
+with stage, `stage.docker-compose.yaml`, where basic auth is in front of it. The api learns the URL of the app: its mails link to
 the pages of the app that set a new password and accept an invitation, and it accepts requests from the app.
 
 ## What the app does
@@ -61,6 +61,29 @@ properties with the metadata of [`@service-soft/ngx-entity`](https://github.com/
 which builds the table, the forms and their validation from it. The users page, in `src/app/pages/users`, with its
 model in `src/app/models/user.model.ts` and its service in `src/app/services/user.service.ts`, is the example to
 follow.
+
+The form of an entity can show its history: what was changed, when and by whom, which the user can undo. The api
+keeps it for an entity whose repository is a `ChangeSetRepository`, like the users. Give the model a `changeSets`
+property whose field is the one of
+[`@service-soft/ngx-change-sets`](https://github.com/Service-Soft/angular-libraries), here on a tab after all others:
+
+```ts
+@Property.custom({
+    displayName: $localize`:@@task.changeSets:Changes`,
+    component: async () => (await import('@service-soft/ngx-change-sets/entity-field')).ChangeSetsFieldComponent,
+    data: { changeSetsApiBaseUrl: `${environment.api_base_url}/tasks` } satisfies ChangeSetsFieldData,
+    position: { tab: 'last', tabName: $localize`:@@task.historyTab:History` }
+})
+changeSets?: ChangeSet[];
+```
+
+| Part | What it needs |
+|---|---|
+| Reading the entity | The api answers the change sets with the entity it reads by its id, like `findById` of the `UserController` of the api with `{ relations: { changeSets: { changes: true } } }`. The rows of a list come without them, so the table opens the entity by its id, like `edit` of the users page, or edits it on a page of its own with `edit="page"` |
+| Undoing a change | The routes `POST <url>/:id/reset` and `POST <url>/:id/rollback` of the api, below the `changeSetsApiBaseUrl`. The `UserController` has them for the users |
+| Who made a change | `AppChangeSetService` in `src/app/app-change-set.service.ts` names them by the name of their user and opens the user in a dialog |
+
+A new entity has no history yet: its form says that it shows once the entity is saved.
 
 ## See also
 

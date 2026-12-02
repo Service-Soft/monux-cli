@@ -9,6 +9,7 @@ import { DbType } from './db-type.enum';
 import { dbTypeQuestion } from './db-type.question';
 import { MariaDbConfig, mariaDbConfigQuestions } from './maria-db.questions';
 import { PostgresDbConfig, postgresDbConfigQuestions } from './postgres-db.questions';
+import { ValKeyConfig, valKeyConfigQuestions } from './val-key.questions';
 
 /**
  * Configuration for selecting a database.
@@ -58,6 +59,14 @@ export abstract class DbUtilities {
     private static readonly POSTGRES_VERSION: number = 16;
 
     private static readonly MARIADB_VERSION: number = 11;
+
+    // the major version zibri tests its valkey data source against
+    private static readonly VALKEY_VERSION: number = 8;
+
+    // which tells a valkey service apart from the other services of the workspace
+    private static readonly VALKEY_IMAGE: string = 'valkey/valkey';
+
+    private static readonly VALKEY_PORT: number = 6379;
 
     /**
      * Creates the bash init files for setting up default databases and users.
@@ -235,6 +244,104 @@ export abstract class DbUtilities {
                 return dbConfig;
             }
         }
+    }
+
+    /**
+     * Configures the valkey service a project uses: the one of the workspace, or a new one when it has none.
+     * Prompts the user for the name of a new service, or for the one to use when the workspace has several.
+     * @param rootDir - The directory of the Monux monorepo.
+     * @returns The name of the valkey service.
+     */
+    static async configureValKey(rootDir: string): Promise<string> {
+        const services: string[] = (await DockerUtilities.getComposeServices(rootDir))
+            .filter(s => this.isValKeyService(s))
+            .map(s => s.name);
+        // the projects of a workspace share one valkey, which keeps their keys apart by their prefixes
+        if (services.length === 1) {
+            return services[0];
+        }
+        if (services.length > 1) {
+            const existingQuestions: QuestionsFor<ValKeyConfig> = {
+                valKeyComposeServiceName: {
+                    type: 'select',
+                    name: 'valKeyComposeService',
+                    message: 'Valkey compose service',
+                    choices: services,
+                    default: services[0]
+                }
+            };
+            return (await InquirerUtilities.prompt(existingQuestions)).valKeyComposeServiceName;
+        }
+        const config: ValKeyConfig = await InquirerUtilities.prompt(valKeyConfigQuestions);
+        await this.createValKeyService(config.valKeyComposeServiceName);
+        return config.valKeyComposeServiceName;
+    }
+
+    private static async createValKeyService(serviceName: string): Promise<void> {
+        const serviceDefinition: ComposeService = {
+            name: serviceName,
+            image: `${this.VALKEY_IMAGE}:${this.VALKEY_VERSION}`,
+            // every write in an append only file as well, so that a data source of zibri keeps what it wrote when the
+            // service stops unexpectedly, where the snapshots valkey takes by default lose the last minutes
+            command: [
+                'valkey-server',
+                '--requirepass',
+                `\${${DefaultEnvKeys.valKeyPassword(serviceName)}}`,
+                '--appendonly',
+                'yes'
+            ],
+            volumes: [`${StringUtilities.toKebabCase(serviceName)}-data:/data`]
+        };
+        await DockerUtilities.addServiceToCompose(serviceDefinition, this.VALKEY_PORT, this.VALKEY_PORT, false, false);
+        await DockerUtilities.addVolumeToComposeFiles(`${StringUtilities.toKebabCase(serviceName)}-data`);
+        await DockerUtilities.addServiceToCompose(
+            {
+                ...serviceDefinition,
+                ports: [{ external: this.VALKEY_PORT, internal: this.VALKEY_PORT }]
+            },
+            this.VALKEY_PORT,
+            this.VALKEY_PORT,
+            false,
+            false,
+            undefined,
+            DEV_DOCKER_COMPOSE_FILE_NAME
+        );
+        await EnvUtilities.addStaticVariable({
+            key: DefaultEnvKeys.valKeyPassword(serviceName),
+            value: CryptoUtilities.generatePassword(),
+            required: true,
+            type: 'string'
+        }, false);
+        // the calculation is written into the global environment model as it is, so the names of the compose files stay
+        // literals, and a comment inside it would be written there as well
+        /* eslint-disable sonar/no-duplicate-string */
+        await EnvUtilities.addCalculatedVariable({
+            key: DefaultEnvKeys.valKeyHost(serviceName),
+            required: true,
+            type: 'string',
+            value: (env, fileName) => {
+                switch (fileName) {
+                    case 'dev.docker-compose.yaml': {
+                        return 'localhost';
+                    }
+                    case 'stage.docker-compose.yaml':
+                    case 'docker-compose.yaml':
+                    case 'local.docker-compose.yaml': {
+                        return 'VALKEY_SERVICE_NAME_PLACEHOLDER';
+                    }
+                }
+            }
+        });
+        /* eslint-enable sonar/no-duplicate-string */
+        await FsUtilities.replaceInFile(
+            PathUtilities.resolve(GLOBAL_ENVIRONMENT_MODEL_FILE_NAME),
+            'VALKEY_SERVICE_NAME_PLACEHOLDER',
+            serviceName
+        );
+    }
+
+    private static isValKeyService(service: ComposeService): boolean {
+        return service.image?.startsWith(this.VALKEY_IMAGE) === true;
     }
 
     private static async getDbTypeForService(serviceName: string, rootDir: string): Promise<DbType> {

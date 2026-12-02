@@ -1,5 +1,5 @@
 import { AngularJson, AngularLanguage, AngularUtilities, LocalizationUtilities } from '../../../angular';
-import { ANGULAR_JSON_FILE_NAME, APPS_DIRECTORY_NAME, DOCKER_FILE_NAME, ENVIRONMENT_MODEL_TS_FILE_NAME } from '../../../constants';
+import { ANGULAR_JSON_FILE_NAME, APPS_DIRECTORY_NAME, DOCKER_FILE_NAME, ENVIRONMENT_MODEL_TS_FILE_NAME, FONT_AWESOME_ICON_PACKAGES } from '../../../constants';
 import { DockerUtilities } from '../../../docker';
 import { FsUtilities, LogUtilities, Path, PathUtilities, QuestionsFor } from '../../../encapsulation';
 import { DefaultEnvKeys, EnvironmentVariableKey, EnvUtilities } from '../../../env';
@@ -71,12 +71,6 @@ const TRACKING_VARIABLES: Record<WebsiteTracking, WebsiteTrackingVariable> = {
     googleTagManager: { keySuffix: 'google_tag_manager_id', example: 'GTM-XXXXXXX' },
     metaPixel: { keySuffix: 'meta_pixel_id', example: '0000000000000000' }
 };
-
-// how much a page downloads before it is shown, raw, see the goals of the website. Angular, its router and hydration
-// are about 370kB of it, the libraries and the pages the rest. The build fails beyond, so that a heavy dependency added
-// to the first load does not go unnoticed. How fast the page is, is measured by lighthouse, not by this
-const INITIAL_BUDGET_WARNING: string = '450kB';
-const INITIAL_BUDGET_ERROR: string = '550kB';
 
 /**
  * Command that handles adding an angular website to the monorepo.
@@ -156,7 +150,7 @@ export class AddAngularWebsiteCommand extends BaseAddCommand<AddAngularWebsiteCo
         await this.installDependencies(config);
         await this.updatePackageJson(config);
         await this.updateAngularJson(root, config.name);
-        await LocalizationUtilities.configure(root, config.name, languages);
+        await LocalizationUtilities.configure(root, config.name, languages, config.port);
 
         await this.addToCompose(root, config);
         await this.addTrackingVariables(config);
@@ -243,12 +237,13 @@ export class AddAngularWebsiteCommand extends BaseAddCommand<AddAngularWebsiteCo
                 [name]: {
                     architect: {
                         build: {
+                            // the files of one icon each, see FONT_AWESOME_ICON_PACKAGES
+                            options: { allowedCommonJsDependencies: FONT_AWESOME_ICON_PACKAGES },
                             configurations: {
                                 production: {
-                                    budgets: [
-                                        { type: 'initial', maximumWarning: INITIAL_BUDGET_WARNING, maximumError: INITIAL_BUDGET_ERROR },
-                                        { type: 'anyComponentStyle', maximumWarning: '2kB', maximumError: '4kB' }
-                                    ]
+                                    // without the initial budget, which scripts/postbuild.mjs checks once the stylesheet
+                                    // has its final size
+                                    budgets: [{ type: 'anyComponentStyle', maximumWarning: '2kB', maximumError: '4kB' }]
                                 }
                             }
                         }

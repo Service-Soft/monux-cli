@@ -14,13 +14,13 @@ const mockConstants: MockConstants = getMockConstants('env-utilities');
 
 describe('EnvUtilities', () => {
     beforeEach(async () => {
-        await FileMockUtilities.setup(mockConstants, []);
+        await FileMockUtilities.setup(mockConstants, ['STAGE_DOCKER_COMPOSE_YAML']);
         await EnvUtilities.init('test.com', 'test-staging.com', 'user', 'password');
     });
 
     test('addStaticVariable', async () => {
         for (let i: number = 0; i < 50; i++) {
-            await FileMockUtilities.setup(mockConstants, []);
+            await FileMockUtilities.setup(mockConstants, ['STAGE_DOCKER_COMPOSE_YAML']);
             await EnvUtilities.init('test.com', 'test-staging.com', 'user', 'password');
 
             const variable: EnvVariable = fakeEnvVariable();

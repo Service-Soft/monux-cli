@@ -12,7 +12,7 @@ lints, passes its tests and runs with Docker Compose behind traefik, with HTTPS 
 your machine, on stage and in production.
 
 A workspace holds as many projects as the product needs, of the [project types](#project-types) you choose: apis with
-[zibri](https://github.com/Service-Soft/zibri), LoopBack or NestJS, Angular websites and apps, Wordpress, and the
+[zibri](https://github.com/Service-Soft/zibri), LoopBack or NestJS, Angular websites and apps, Wordpress, Nextcloud, and the
 libraries they share. A project of any other framework is [added by hand](./docs/projects.md#adding-a-project-by-hand).
 Some types are built for each other: an Angular app added for a zibri api logs in against it with nothing wired by
 hand.
@@ -37,8 +37,8 @@ mx init
 mx add
 ```
 
-`mx init` asks for the domains of production and stage. `mx add` asks for the type and the name of a project; run it
-once for each project. A shop could have a `zibri` api named `api`, an `angular` app named `admin` for it, and an
+`mx init` asks for the domain of production, and whether the workspace has a stage environment and its domain.
+`mx add` asks for the type and the name of a project; run it once for each project. A shop could have a `zibri` api named `api`, an `angular` app named `admin` for it, and an
 `angular-website` named `website`. Then start the databases and the projects in development:
 
 ```sh
@@ -75,6 +75,7 @@ prompts, such as `http://localhost:4200` for the app.
 | [LoopBack](./docs/project-types/loopback.md) | A LoopBack 4 api with Postgres |
 | [NestJS](./docs/project-types/nest.md) | A NestJS api with TypeORM, and Postgres or MariaDB |
 | [Wordpress](./docs/project-types/wordpress.md) | A Wordpress site with MariaDB |
+| [Nextcloud](./docs/project-types/nextcloud.md) | Files, calendars, contacts and Talk, with Postgres or MariaDB, Valkey and the high-performance backend of Talk |
 
 ## Contributing
 

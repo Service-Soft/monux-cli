@@ -1,4 +1,4 @@
-import { ApiRoute, RoleData } from '{{=contractPackage}}';
+import { ApiRoute, RoleModel } from '{{=contractPackage}}';
 import { Auth, Controller, CurrentUser, Get, inject, Property, Response, RoleLevel, RoleServiceInterface, ZIBRI_DI_TOKENS } from 'zibri';
 
 import { Permissions, PlatformPermissions, Role, User } from '../models';
@@ -6,7 +6,7 @@ import { Permissions, PlatformPermissions, Role, User } from '../models';
 /**
  * A role, as the admin app offers it.
  */
-export class RoleRow implements RoleData {
+export class RoleRow implements RoleModel {
     @Property.string()
     name!: string;
 

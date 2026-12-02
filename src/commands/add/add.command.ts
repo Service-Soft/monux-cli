@@ -5,6 +5,7 @@ import { AddAngularLibraryCommand } from './add-angular-library';
 import { AddAngularWebsiteCommand } from './add-angular-website';
 import { AddLoopbackCommand } from './add-loopback';
 import { AddNestCommand } from './add-nest';
+import { AddNextcloudCommand } from './add-nextcloud';
 import { AddTsLibraryCommand } from './add-ts-library';
 import { AddWordpressCommand } from './add-wordpress';
 import { AddZibriCommand } from './add-zibri';
@@ -49,6 +50,10 @@ export class AddCommand extends BaseCommand<AddConfiguration> {
             }
             case AddType.WORDPRESS: {
                 await new AddWordpressCommand(config).add();
+                return;
+            }
+            case AddType.NEXTCLOUD: {
+                await new AddNextcloudCommand(config).add();
                 return;
             }
         }

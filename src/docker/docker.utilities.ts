@@ -3,12 +3,15 @@ import { DEV_DOCKER_COMPOSE_FILE_NAME, PROD_DOCKER_COMPOSE_FILE_NAME, LOCAL_DOCK
 import { CPUtilities, FsUtilities, JsonUtilities, PathUtilities, Path, YamlUtilities } from '../encapsulation';
 import { DefaultEnvKeys, EnvUtilities } from '../env';
 import { WorkspaceConfig, WorkspaceUtilities } from '../workspace';
-import { ComposeBuild, ComposeDefinition, ComposePort, ComposeService, ComposeServiceEnvironment } from './compose-file.model';
+import { ComposeBuild, ComposeDefinition, ComposeDependency, ComposePort, ComposeService, ComposeServiceEnvironment, ComposeUnknownKeys } from './compose-file.model';
 import { DockerComposeFileName, dockerComposeFileNames } from './docker-compose-file-name.model';
 import { DockerLabel } from './docker-labels.enum';
 import { DockerTraefikUtilities, TRAEFIK_BASE_DOCKER_COMMANDS, TRAEFIK_BASIC_AUTH_VOLUME, TRAEFIK_CERT_RESOLVER, TRAEFIK_CERTIFICATES_VOLUME, TRAEFIK_CERTIFICATES_VOLUME_NAME, TRAEFIK_DOCKER_IMAGE, TRAEFIK_DOCKER_SOCK_VOLUME, TRAEFIK_SECURE_ENTRYPOINT } from './docker-traefik.utilities';
-import { ParsedDockerCompose, ParsedDockerComposeEnvironment, ParsedDockerComposeService, ParsedDockerComposeServiceNetwork } from './parsed-docker-compose.model';
+import { ParsedDockerCompose, ParsedDockerComposeDependsOn, ParsedDockerComposeEnvironment, ParsedDockerComposeService, ParsedDockerComposeServiceNetwork } from './parsed-docker-compose.model';
 import { FullyParsedDockerService, isFullyParsedDockerService, StringifiedDockerService, StringifiedDockerServiceWithParsedLabels } from './stringified-docker-service.model';
+
+// the "restart" of a service that has none of its own
+const DEFAULT_RESTART: string = 'unless-stopped';
 
 /**
  * Utilities for docker specific code generation/manipulation.
@@ -63,9 +66,23 @@ export abstract class DockerUtilities {
      * Creates the initial docker compose files at the given path.
      * @param email - The email that should be used for the letsencrypt certificate.
      * Defaults to "" (which creates the file in the current directory).
+     * @param hasStage - Whether the workspace has a stage environment, which is its stage.docker-compose.yaml.
      */
-    static async createComposeFiles(email: string): Promise<void> {
-        await Promise.all(dockerComposeFileNames.map(async d => await this.createComposeFile(d, email)));
+    static async createComposeFiles(email: string, hasStage: boolean): Promise<void> {
+        await Promise.all(dockerComposeFileNames
+            .filter(d => hasStage || d !== STAGE_DOCKER_COMPOSE_FILE_NAME)
+            .map(async d => await this.createComposeFile(d, email)));
+    }
+
+    /**
+     * Resolves the compose files of the workspace: every one Monux generates, stage.docker-compose.yaml only when the
+     * workspace has a stage environment.
+     * @param rootDir - The directory of the Monux monorepo. Defaults to the current directory.
+     * @returns The names of the compose files.
+     */
+    static async resolveComposeFileNames(rootDir: string = PathUtilities.resolve('.')): Promise<DockerComposeFileName[]> {
+        const hasStage: boolean = await WorkspaceUtilities.hasStage(rootDir);
+        return dockerComposeFileNames.filter(d => hasStage || d !== STAGE_DOCKER_COMPOSE_FILE_NAME);
     }
 
     /**
@@ -244,9 +261,6 @@ export abstract class DockerUtilities {
         subDomain?: string,
         composeFileName: DockerComposeFileName = PROD_DOCKER_COMPOSE_FILE_NAME
     ): Promise<void> {
-        const composePath: Path = PathUtilities.resolve(composeFileName);
-        const definition: ComposeDefinition = await this.yamlToComposeDefinition(composePath);
-
         const labels: string[] = [];
         if (addTraefik) {
             const traefikLabels: string[] = DockerTraefikUtilities.getTraefikLabels(
@@ -259,12 +273,21 @@ export abstract class DockerUtilities {
             labels.push(...traefikLabels);
         }
 
-        definition.services.push({ ...service, labels: [...service.labels ?? [], ...labels] });
-        await FsUtilities.updateFile(composePath, this.composeDefinitionToYaml(definition), 'replace');
+        await this.addServiceToComposeFile({ ...service, labels: [...service.labels ?? [], ...labels] }, composeFileName);
 
         if (composeFileName === PROD_DOCKER_COMPOSE_FILE_NAME) {
             await this.addServiceToCompose(service, port, devPort, addTraefik, false, subDomain, LOCAL_DOCKER_COMPOSE_FILE_NAME);
-            await this.addServiceToCompose(service, port, devPort, addTraefik, traefikBasicAuth, subDomain, STAGE_DOCKER_COMPOSE_FILE_NAME);
+            if (await WorkspaceUtilities.hasStage()) {
+                await this.addServiceToCompose(
+                    service,
+                    port,
+                    devPort,
+                    addTraefik,
+                    traefikBasicAuth,
+                    subDomain,
+                    STAGE_DOCKER_COMPOSE_FILE_NAME
+                );
+            }
             if (!addTraefik) {
                 return;
             }
@@ -384,6 +407,19 @@ export abstract class DockerUtilities {
     }
 
     /**
+     * Adds the given compose service to the given compose file only, as it is. For a service of one environment, where
+     * addServiceToCompose adds a service of production to local and stage as well.
+     * @param service - The definition of the service to add, with its labels.
+     * @param composeFileName - The name of the compose file.
+     */
+    static async addServiceToComposeFile(service: ComposeService, composeFileName: DockerComposeFileName): Promise<void> {
+        const composePath: Path = PathUtilities.resolve(composeFileName);
+        const definition: ComposeDefinition = await this.yamlToComposeDefinition(composePath);
+        definition.services.push(service);
+        await FsUtilities.updateFile(composePath, this.composeDefinitionToYaml(definition), 'replace');
+    }
+
+    /**
      * The calculated variables above are written with placeholders, which are replaced with the variables of the
      * service here. Which placeholders a calculation uses depends on the service, such as whether it has a sub domain.
      * They are Monux's own, so unlike an edit of a framework's output, a missing one is no error.
@@ -424,7 +460,8 @@ export abstract class DockerUtilities {
      * @param subDomain - The sub domain of the service.
      */
     static async addAllowedHosts(serviceName: string, subDomain: string | undefined): Promise<void> {
-        for (const composeFileName of [LOCAL_DOCKER_COMPOSE_FILE_NAME, STAGE_DOCKER_COMPOSE_FILE_NAME, PROD_DOCKER_COMPOSE_FILE_NAME]) {
+        const composeFileNames: DockerComposeFileName[] = await this.resolveComposeFileNames();
+        for (const composeFileName of composeFileNames.filter(c => c !== DEV_DOCKER_COMPOSE_FILE_NAME)) {
             const composePath: Path = PathUtilities.resolve(composeFileName);
             const definition: ComposeDefinition = await this.yamlToComposeDefinition(composePath);
             const service: ComposeService | undefined = definition.services.find(s => s.name === serviceName);
@@ -438,11 +475,35 @@ export abstract class DockerUtilities {
     }
 
     /**
+     * Updates a service in every compose file of the workspace that has it, such as with a value that differs between
+     * the environments.
+     * @param serviceName - The name of the service.
+     * @param update - Resolves the service as it is in the given compose file.
+     */
+    static async updateService(
+        serviceName: string,
+        update: (service: ComposeService, composeFileName: DockerComposeFileName) => ComposeService
+    ): Promise<void> {
+        const composeFileNames: DockerComposeFileName[] = await this.resolveComposeFileNames();
+        await Promise.all(composeFileNames.map(async composeFileName => {
+            const composePath: Path = PathUtilities.resolve(composeFileName);
+            const definition: ComposeDefinition = await this.yamlToComposeDefinition(composePath);
+            const index: number = definition.services.findIndex(s => s.name === serviceName);
+            if (index === -1) {
+                return;
+            }
+            definition.services[index] = update(definition.services[index], composeFileName);
+            await FsUtilities.updateFile(composePath, this.composeDefinitionToYaml(definition), 'replace');
+        }));
+    }
+
+    /**
      * Adds a named volume to every compose file of the workspace.
      * @param volume - The name of the volume.
      */
     static async addVolumeToComposeFiles(volume: string): Promise<void> {
-        await Promise.all(dockerComposeFileNames.map(d => this.addVolumeToCompose(volume, d)));
+        const composeFileNames: DockerComposeFileName[] = await this.resolveComposeFileNames();
+        await Promise.all(composeFileNames.map(d => this.addVolumeToCompose(volume, d)));
     }
 
     private static async addVolumeToCompose(
@@ -456,10 +517,14 @@ export abstract class DockerUtilities {
     }
 
     private static composeDefinitionToYaml(definition: ComposeDefinition): string[] {
+        // first, where "name", "version" and the extensions "x-…" usually are
+        const unknownKeys: string[] = this.getUnknownKeysSection(definition.unknownKeys, '');
         return [
+            ...unknownKeys,
+            ...unknownKeys.length ? [''] : [],
             ...this.getServiceSection(definition.services),
-            ...this.getVolumeSection(definition.volumes),
-            ...this.getNetworkSection(definition.networks)
+            ...this.getVolumeSection(definition.volumes, definition.unknownVolumeKeys),
+            ...this.getNetworkSection(definition.networks, definition.unknownNetworkKeys)
         ];
     }
 
@@ -467,29 +532,49 @@ export abstract class DockerUtilities {
         return !services.length ? [] : ['services:', ...services.map(s => this.getService(s))];
     }
 
-    private static getVolumeSection(volumes: string[]): string[] {
-        return !volumes.length ? [] : ['', 'volumes:', ...volumes.map(v => `\t${v}:`)];
+    private static getVolumeSection(volumes: string[], unknownVolumeKeys: Record<string, ComposeUnknownKeys> | undefined): string[] {
+        return !volumes.length
+            ? []
+            : ['', 'volumes:', ...volumes.flatMap(v => [`\t${v}:`, ...this.getUnknownKeysSection(unknownVolumeKeys?.[v], '\t\t')])];
     }
 
-    private static getNetworkSection(networks: string[]): string[] {
-        return !networks.length ? [] : ['', 'networks:', ...networks.map(n => `\t${n}:`)];
+    private static getNetworkSection(networks: string[], unknownNetworkKeys: Record<string, ComposeUnknownKeys> | undefined): string[] {
+        return !networks.length
+            ? []
+            : ['', 'networks:', ...networks.flatMap(n => [`\t${n}:`, ...this.getUnknownKeysSection(unknownNetworkKeys?.[n], '\t\t')])];
     }
 
     private static getService(service: ComposeService): string {
+        // a "restart" the service has takes the place of the default, the other unknown keys follow the modeled ones
+        const { restart = DEFAULT_RESTART, ...unknownKeys }: ComposeUnknownKeys = service.unknownKeys ?? {};
         return [
             '',
             `\t${service.name}:`,
             ...this.getServiceImageSection(service.image),
             ...this.getServiceBuildSection(service.build),
-            '\t\trestart: unless-stopped',
+            ...this.getUnknownKeysSection({ restart }, '\t\t'),
+            ...this.getServiceDependsOnSection(service.dependsOn),
             ...this.getServiceCommandSection(service.command),
             ...this.getServicePortsSection(service.ports),
             ...this.getServiceVolumesSection(service.volumes),
             ...this.getServiceEnvironmentSection(service.environment),
             ...this.getServiceEnvFileSection(service.envFile),
             ...this.getServiceNetworksSection(service.networks),
-            ...this.getServiceLabelsSection(service.labels)
+            ...this.getServiceLabelsSection(service.labels),
+            ...this.getUnknownKeysSection(unknownKeys, '\t\t')
         ].join('\n');
+    }
+
+    private static getUnknownKeysSection(unknownKeys: ComposeUnknownKeys | undefined, indent: string): string[] {
+        // eslint-disable-next-line unicorn/prefer-ternary
+        if (unknownKeys == undefined || !Object.keys(unknownKeys).length) {
+            return [];
+        }
+        // only the final line break, as the empty lines at the end of a text kept with "|+" belong to it
+        return YamlUtilities.stringify(unknownKeys)
+            .replace(/\n$/, '')
+            .split('\n')
+            .map(l => l ? `${indent}${l}` : l);
     }
 
     private static getServiceLabelsSection(labels: string[] | undefined): string[] {
@@ -504,9 +589,20 @@ export abstract class DockerUtilities {
         return [
             '\t\tports:',
             ...ports.map(p => {
-                return typeof p === 'number' ? `\t\t\t- ${p}` : `\t\t\t- ${p.external}:${p.internal}`;
+                if (typeof p === 'number') {
+                    return `\t\t\t- ${p}`;
+                }
+                return p.protocol == undefined
+                    ? `\t\t\t- ${p.external}:${p.internal}`
+                    : `\t\t\t- ${p.external}:${p.internal}/${p.protocol}`;
             })
         ];
+    }
+
+    private static getServiceDependsOnSection(dependsOn: ComposeDependency[] | undefined): string[] {
+        return !dependsOn?.length
+            ? []
+            : ['\t\tdepends_on:', ...dependsOn.flatMap(d => [`\t\t\t${d.service}:`, `\t\t\t\tcondition: ${d.condition}`])];
     }
 
     private static getServiceCommandSection(command: string[] | undefined): string[] {
@@ -559,30 +655,78 @@ export abstract class DockerUtilities {
         // Load the YAML file
         const fileContent: string = await FsUtilities.readFile(composePath);
         const parsedYaml: ParsedDockerCompose | undefined = YamlUtilities.parse<ParsedDockerCompose>(fileContent);
+        // what is not modeled is kept as it is, so that the next write of the file does not drop what a developer added
+        const {
+            services: parsedServices = {},
+            volumes: parsedVolumes = {},
+            networks: parsedNetworks = {},
+            ...unknownKeys
+        }: ParsedDockerCompose = parsedYaml ?? {};
 
         // Transform YAML into ComposeDefinition
-        const services: ComposeService[] = Object.entries(parsedYaml?.services ?? {})
+        const services: ComposeService[] = Object.entries(parsedServices)
             .map(([serviceName, serviceData]: [string, ParsedDockerComposeService]) => {
+                const {
+                    volumes,
+                    command,
+                    image,
+                    build,
+                    depends_on: dependsOn,
+                    networks,
+                    environment,
+                    env_file: envFile,
+                    ports,
+                    labels,
+                    restart,
+                    ...unknownServiceKeys
+                }: ParsedDockerComposeService = serviceData;
                 const res: ComposeService = {
                     name: serviceName,
-                    volumes: serviceData.volumes,
-                    command: serviceData.command,
-                    image: serviceData.image,
-                    build: this.parseBuild(serviceData.build),
-                    networks: this.parseServiceNetworks(serviceData.networks),
-                    environment: this.parseEnvironment(serviceData.environment),
-                    envFile: typeof serviceData.env_file === 'string' ? [serviceData.env_file] : serviceData.env_file,
-                    ports: this.parsePorts(serviceData.ports),
-                    labels: serviceData.labels
+                    volumes,
+                    command,
+                    image,
+                    build: this.parseBuild(build),
+                    dependsOn: this.parseDependsOn(dependsOn),
+                    networks: this.parseServiceNetworks(networks),
+                    environment: this.parseEnvironment(environment),
+                    envFile: typeof envFile === 'string' ? [envFile] : envFile,
+                    ports: this.parsePorts(ports),
+                    labels,
+                    // the default is what a service without a "restart" is written with
+                    unknownKeys: this.findUnknownKeys(restart == undefined || restart === DEFAULT_RESTART
+                        ? unknownServiceKeys
+                        : { restart, ...unknownServiceKeys })
                 };
                 return res;
             });
 
         return {
             services,
-            volumes: Object.keys(parsedYaml?.volumes ?? {}),
-            networks: Object.keys(parsedYaml?.networks ?? {})
+            volumes: Object.keys(parsedVolumes),
+            networks: Object.keys(parsedNetworks),
+            unknownKeys: this.findUnknownKeys(unknownKeys),
+            unknownVolumeKeys: this.findUnknownKeysByName(parsedVolumes),
+            unknownNetworkKeys: this.findUnknownKeysByName(parsedNetworks)
         };
+    }
+
+    private static findUnknownKeys<T extends ComposeUnknownKeys>(unknownKeys: T): T | undefined {
+        return Object.keys(unknownKeys).length ? unknownKeys : undefined;
+    }
+
+    private static findUnknownKeysByName(definitions: Record<string, unknown>): Record<string, ComposeUnknownKeys> | undefined {
+        const res: Record<string, ComposeUnknownKeys> = {};
+        for (const [name, definition] of Object.entries(definitions)) {
+            // a volume or network without keys of its own, as in "db-data:", is null
+            if (this.isUnknownKeys(definition) && Object.keys(definition).length) {
+                res[name] = definition;
+            }
+        }
+        return this.findUnknownKeys(res);
+    }
+
+    private static isUnknownKeys(value: unknown): value is ComposeUnknownKeys {
+        return typeof value === 'object' && value != undefined && !Array.isArray(value);
     }
 
     private static parsePorts(ports: string[] | undefined): ComposePort[] | undefined {
@@ -593,9 +737,10 @@ export abstract class DockerUtilities {
     }
 
     private static parseServicePort(portStr: string): ComposePort {
-        // a single port is the same inside and outside of the container
-        const [external, internal = external] = portStr.split(':').map(Number);
-        return { internal, external };
+        // a single port is the same inside and outside of the container, and a protocol follows the ports, such as "/udp"
+        const [ports, protocol] = portStr.split('/');
+        const [external, internal = external] = ports.split(':').map(Number);
+        return protocol === 'tcp' || protocol === 'udp' ? { internal, external, protocol } : { internal, external };
     }
 
     private static parseServiceNetworks(networks: ParsedDockerComposeServiceNetwork | undefined): string[] | undefined {
@@ -616,6 +761,15 @@ export abstract class DockerUtilities {
             dockerfile: build.dockerfile,
             context: build.context
         };
+    }
+
+    private static parseDependsOn(dependsOn: ParsedDockerComposeDependsOn | undefined): ComposeDependency[] | undefined {
+        if (dependsOn == undefined) {
+            return;
+        }
+        return Array.isArray(dependsOn)
+            ? dependsOn.map(service => ({ service, condition: 'service_started' }))
+            : Object.entries(dependsOn).map(([service, { condition = 'service_started' }]) => ({ service, condition }));
     }
 
     private static parseEnvironment(env: ParsedDockerComposeEnvironment | undefined): ComposeServiceEnvironment | undefined {

@@ -1,10 +1,12 @@
 /* The fonts of the website. Without any, it uses the font of the operating system, which needs no download.
-   A font of your own goes into public/fonts as woff2 and is declared here; the build cuts it down to the characters the
-   website uses, see scripts/postbuild.mjs. Then name it first in --font-body of the theme.css of the workspace:
+   A font of your own goes into src/fonts as woff2 and is declared here with a relative url, which the build points to
+   the copy in the folder of every language (an absolute url like /fonts/brand.woff2 is not found below /de/). The build
+   cuts it down to the characters the website uses, see scripts/postbuild.mjs. Then name it first in --font-body of the
+   theme.css of the workspace:
 
 @font-face {
     font-family: "Brand";
-    src: url("/fonts/brand.woff2") format("woff2");
+    src: url("./fonts/brand.woff2") format("woff2");
     font-display: swap;
 }
 */
