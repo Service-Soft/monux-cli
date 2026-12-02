@@ -150,9 +150,11 @@ describe('DockerUtilities', () => {
                 api: { ...before?.services?.['api'], environment: { NODE_ENV: 'production' } },
                 admin: after?.services?.['admin']
             },
-            volumes: { ...before?.volumes, 'admin-data': undefined }
+            volumes: { ...before?.volumes, 'admin-data': after?.volumes?.['admin-data'] }
         });
         expect(after?.services?.['admin']).toBeDefined();
+        // a volume without options, which yaml reads as null
+        expect(after?.volumes).toHaveProperty('admin-data');
     });
 });
 

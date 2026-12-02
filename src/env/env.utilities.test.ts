@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from '@jest/globals';
 
-import { fakeEnvVariable, FileMockUtilities, getMockConstants, MockConstants } from '../__testing__';
+import { fakeEnvVariable, FileMockUtilities, getMockConstants, MAX_GEN_CODE_TIME, MockConstants } from '../__testing__';
 import { AddType } from '../commands/add/models/add-type.enum';
 import { GLOBAL_ENVIRONMENT_MODEL_FILE_NAME, LOCAL_DOCKER_COMPOSE_FILE_NAME, STAGE_DOCKER_COMPOSE_FILE_NAME } from '../constants';
 import { FsUtilities, PathUtilities, Path } from '../encapsulation';
@@ -41,7 +41,8 @@ describe('EnvUtilities', () => {
             expect(globalEnvLines[9]).toEqual(`    ${variable.key}${variable.required ? '' : '?'}: ${variable.type},`);
             expect(globalEnvLines[10]).toEqual(`    ${variable2.key}${variable2.required ? '' : '?'}: ${variable2.type}`);
         }
-    });
+        // a new workspace for each of the 50 runs
+    }, MAX_GEN_CODE_TIME * 3);
 
     test('addCalculatedVariable', async () => {
         const name: string = 'test';

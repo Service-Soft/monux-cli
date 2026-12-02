@@ -186,13 +186,14 @@ export abstract class LocalizationUtilities {
     }
 
     /**
-     * Resolves the words the spell check of the project needs for its languages: the format of the translations and
-     * the names of the languages.
+     * Resolves the words the spell check of the project needs for its languages: the format of the translations, the
+     * option of the dev server in angular.json, the script the start of a language runs first and the names of the
+     * languages.
      * @param languages - The languages of the project.
      * @returns The words.
      */
     static resolveWords(languages: AngularLanguage[]): string[] {
-        return ['xliff', ...languages.map(l => l.label)];
+        return ['xliff', 'prebundle', 'prestart', ...languages.map(l => l.label)];
     }
 
     private static splitLanguages(input: string): string[] {

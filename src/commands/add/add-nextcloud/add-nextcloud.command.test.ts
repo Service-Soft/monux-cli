@@ -262,7 +262,8 @@ describe('AddNextcloudCommand', () => {
         finally {
             await RunningWorkspaceUtilities.down(DEV_DOCKER_COMPOSE_FILE_NAME, true);
         }
-    }, MAX_DOCKER_TIME);
+        // started twice
+    }, MAX_DOCKER_TIME * 2);
 
     test('redirects calendars and contacts to its DAV endpoint behind traefik', async () => {
         try {
