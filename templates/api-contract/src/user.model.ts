@@ -3,7 +3,7 @@ import { FilterConfig } from 'zibri-contract';
 /**
  * A user of the api, the account itself. The entity of the api implements it.
  */
-export type UserData = {
+export type UserModel = {
     /**
      * The id of the user.
      */
@@ -33,7 +33,7 @@ export type UserData = {
 /**
  * The membership of a user in a tenant, as a row of the users shows it.
  */
-export type UserMembershipData = {
+export type UserMembershipModel = {
     /**
      * The id of the tenant.
      */
@@ -57,7 +57,7 @@ export type UserMembershipData = {
  * the account with its own roles and every membership. To the administrators of a tenant the account without its own
  * roles, and only the membership in their tenant.
  */
-export type UserRowData = Omit<UserData, 'roles'> & {
+export type UserRowModel = Omit<UserModel, 'roles'> & {
     /**
      * The names of their own roles, to a caller who may read every user.
      */
@@ -66,7 +66,7 @@ export type UserRowData = Omit<UserData, 'roles'> & {
      * Their memberships: in every tenant to an administrator of the application naming none, else in the tenant of
      * the request.
      */
-    memberships: UserMembershipData[]
+    memberships: UserMembershipModel[]
 };
 
 /**
@@ -78,9 +78,9 @@ export const USER_FILTER = {
     email: 'iLike',
     name: 'iLike',
     memberships: { tenantId: 'equals' }
-} as const satisfies FilterConfig<UserRowData>;
+} as const satisfies FilterConfig<UserRowModel>;
 
 /**
  * One user in a file of users to import: a json array of these.
  */
-export type ImportedUser = Pick<UserData, 'name' | 'email'>;
+export type ImportedUserModel = Pick<UserModel, 'name' | 'email'>;

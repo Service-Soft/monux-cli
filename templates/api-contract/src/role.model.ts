@@ -2,7 +2,7 @@
  * A role, as GET /roles answers it for the apps to offer: one held through a membership in a tenant, or one of the
  * user themselves.
  */
-export type RoleData = {
+export type RoleModel = {
     /**
      * The name of the role, which users and memberships hold.
      */

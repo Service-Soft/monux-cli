@@ -1,7 +1,6 @@
 import { inject, LOCALE_ID } from '@angular/core';
 import { Routes } from '@angular/router';
 import { NavigationUtilities, NavRouteData } from '@service-soft/ngx-navigation/navigation';
-import { NotFoundComponent } from '@service-soft/ngx-navigation/not-found';
 
 import { footerRows, navbarRows } from './navigation';
 import { environment } from '../environment/environment';
@@ -29,6 +28,11 @@ export const routes: Routes = NavigationUtilities.resolveRoutes({
             loadComponent: async () => (await import('./pages/home/home.component')).HomeComponent
         },
         // mx generate-page adds the pages without a link in the navbar or the footer above this line
-        { path: '**', title: $localize`:@@notFound.title:Page not found | {{=title}}`, component: NotFoundComponent }
+        // loaded only for an unknown url, rather than with every page
+        {
+            path: '**',
+            title: $localize`:@@notFound.title:Page not found | {{=title}}`,
+            loadComponent: async () => (await import('@service-soft/ngx-navigation/not-found')).NotFoundComponent
+        }
     ]
 });

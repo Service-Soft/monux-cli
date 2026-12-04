@@ -97,14 +97,17 @@ something else. A default the configuration replaces stays in the translation fi
 
 ## Checking a translation during development
 
-`npm start` serves only the first language, at the root. To check another one, set the `localize` of the
-`development` configuration in `angular.json` to its code:
+Angular's dev server builds one language, so a project of several languages has one dev server per language, below its
+subPath like the build. `npm start` starts all of them, and the language switcher works like in production: each dev
+server forwards the paths of the other languages to theirs.
 
-```json
-"development": {
-    "localize": ["de"]
-}
-```
+| Language | Port | Url, for a project on port 4200 with English and German |
+|---|---|---|
+| The first | The one of the project | `http://localhost:4200/en/` |
+| Each other one | The one of the project, plus 10000 for each language before it | `http://localhost:14200/de/` |
+
+`npm start -- de` starts only the given languages. Each dev server is the script `start:<code>` of the project's
+`package.json`, which `scripts/start.mjs` runs after the `prestart` of the project.
 
 `npm run build` builds every language.
 
@@ -114,6 +117,10 @@ something else. A default the configuration replaces stays in the translation fi
    `"fr": { "translation": "src/locale/messages.fr.xlf", "subPath": "fr" }`.
 2. Add it to both lists of `src/app/languages.ts`.
 3. Run `npm run i18n`, which creates `messages.fr.xlf` with every text marked as new.
+4. Give it a dev server, like the ones of the other languages: a configuration `development-fr` in `build` of
+   `angular.json` with `"localize": ["fr"]` and `"baseHref": "/fr/"`, one in `serve` with its `buildTarget` and
+   `"proxyConfig": "proxy.fr.json"`, the script `start:fr` in `package.json` on its port, and an entry for it in the
+   `proxy.<code>.json` of every other language.
 
 A project of one language has its first language at the root. To add a second one, also set the `subPath` of the
 `sourceLocale` to its code, such as `"en"`, in `angular.json` and `src/app/languages.ts`. A project generated with

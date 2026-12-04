@@ -13,6 +13,7 @@ What Monux is for, and what every change to it is measured against. Each project
 | LoopBack | [add-loopback/GOALS.md](./src/commands/add/add-loopback/GOALS.md) |
 | Nest | [add-nest/GOALS.md](./src/commands/add/add-nest/GOALS.md) |
 | Wordpress | [add-wordpress/GOALS.md](./src/commands/add/add-wordpress/GOALS.md) |
+| Nextcloud | [add-nextcloud/GOALS.md](./src/commands/add/add-nextcloud/GOALS.md) |
 
 # The goals
 

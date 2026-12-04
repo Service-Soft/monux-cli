@@ -3,6 +3,7 @@ import { CryptoUtilities, FsUtilities, Path, PathUtilities } from '../encapsulat
 import { DefaultEnvKeys, EnvUtilities } from '../env';
 import { StringUtilities } from '../utilities';
 import { DockerComposeFileName } from './docker-compose-file-name.model';
+import { TraefikMiddleware } from './traefik-middleware.model';
 
 /**
  * The traefik docker socket volume. Is needed for traefik to take control of routing.
@@ -49,7 +50,7 @@ export const TRAEFIK_COMPRESSION_LABEL: string = 'traefik.http.middlewares.compr
 /**
  * The traefik docker image, with version.
  */
-export const TRAEFIK_DOCKER_IMAGE: string = 'traefik:v3.6';
+export const TRAEFIK_DOCKER_IMAGE: string = 'traefik:v3.7';
 
 /**
  * The entrypoint of traefik for https, which the routers of the services use.
@@ -126,6 +127,26 @@ export abstract class DockerTraefikUtilities {
                 return this.getTraefikLabelsForProd(projectName, subDomain, port);
             }
         }
+    }
+
+    /**
+     * Adds middlewares to the router of the project with the given name, after the ones every service gets.
+     * @param labels - The traefik labels of the service, from getTraefikLabels.
+     * @param projectName - The name of the project.
+     * @param middlewares - The middlewares to add, in the order the router runs them.
+     * @returns The labels with the definitions of the middlewares, and the router running them.
+     * @throws When the labels have no router for the project, such as the ones of the dev compose file.
+     */
+    static addMiddlewares(labels: string[], projectName: string, middlewares: TraefikMiddleware[]): string[] {
+        const routerMiddlewares: string = `traefik.http.routers.${StringUtilities.toSnakeCase(projectName)}.middlewares=`;
+        if (!labels.some(l => l.startsWith(routerMiddlewares))) {
+            throw new Error(`The labels of "${projectName}" have no traefik router to add middlewares to`);
+        }
+        const names: string = middlewares.map(m => m.name).join(',');
+        return [
+            ...middlewares.flatMap(m => m.options.map(o => `traefik.http.middlewares.${m.name}.${o}`)),
+            ...labels.map(l => l.startsWith(routerMiddlewares) ? `${l},${names}` : l)
+        ];
     }
 
     /**

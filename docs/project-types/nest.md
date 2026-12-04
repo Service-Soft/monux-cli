@@ -19,8 +19,8 @@ Run [`mx add`](../projects.md#adding-a-project-with-mx-add) and choose the type 
 
 [The database prompts](../projects.md#choosing-the-database) follow, with the type of the database.
 
-The api is in `apps/<name>`. Its service is in `local.docker-compose.yaml`, `stage.docker-compose.yaml` and
-`docker-compose.yaml`.
+The api is in `apps/<name>`. Its service is in `local.docker-compose.yaml`, `docker-compose.yaml` and, in a workspace
+with stage, `stage.docker-compose.yaml`.
 
 | Script | What it does |
 |---|---|

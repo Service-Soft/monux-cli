@@ -7,6 +7,7 @@ import { EslintUtilities } from '../../../eslint';
 import { NpmPackage, NpmUtilities, PackageJson } from '../../../npm';
 import { TemplateUtilities } from '../../../templates';
 import { TsLibraryUtilities } from '../../../ts-library';
+import { TsConfigUtilities } from '../../../tsconfig';
 import { OmitStrict } from '../../../types';
 import { StringUtilities } from '../../../utilities';
 import { WorkspaceProject, WorkspaceUtilities } from '../../../workspace';
@@ -141,6 +142,7 @@ export class AddZibriCommand extends BaseAddCommand<AddZibriConfiguration> {
         await this.registerControllers(root);
         await this.addInvitationsAndTenantDeletion(root);
         await this.logMailsOnDevelopmentMachines(root);
+        await this.allowPrivateNetworksOnDevelopmentMachines(root);
         await this.useContract(root, contract);
         await TsLibraryUtilities.install(contract, config.name);
 
@@ -301,13 +303,26 @@ export class AddZibriCommand extends BaseAddCommand<AddZibriConfiguration> {
         // the apps of the workspace that call the api from a browser, see cors-origins.ts
         await FsUtilities.replaceInFile(
             applicationOptionsPath,
-            'import { requireOneOfEnv, requireUrlEnv } from \'./env\';',
-            'import { CORS_ORIGINS } from \'./cors-origins\';\nimport { requireOneOfEnv, requireUrlEnv } from \'./env\';'
+            'import { env } from \'./env\';',
+            'import { CORS_ORIGINS } from \'./cors-origins\';\nimport { env } from \'./env\';'
         );
+        // deployed and in the local compose file, traefik is the one proxy in front of the api, and the only way to it:
+        // it sets the address of the client in x-forwarded-for, which a rate limit counts by. Without trustProxy every
+        // client counts as traefik and shares one limit. In development nothing is in front, and a caller could name any
+        // address there
         await FsUtilities.replaceInFile(
             applicationOptionsPath,
             '    providers\n};',
-            '    security: {\n        cors: { origins: CORS_ORIGINS.length ? CORS_ORIGINS : \'*\' }\n    },\n    providers\n};'
+            [
+                '    security: {',
+                '        cors: { origins: CORS_ORIGINS.length ? CORS_ORIGINS : \'*\' },',
+                '        // traefik, the one proxy in front of the api wherever it runs in docker, which sets the address of the',
+                '        // client that a rate limit counts by. In development nothing is in front of it',
+                '        trustProxy: env.environment === \'production\' ? 1 : false',
+                '    },',
+                '    providers',
+                '};'
+            ].join('\n')
         );
     }
 
@@ -345,9 +360,9 @@ export class AddZibriCommand extends BaseAddCommand<AddZibriConfiguration> {
         const authControllerPath: Path = PathUtilities.resolve(source, 'controllers', 'auth.controller.ts');
         await FsUtilities.replaceInFile(
             authControllerPath,
-            '    twoFactorRegistrationsRoute: true\n',
+            '    loginMethodsRoute: true\n',
             [
-                '    twoFactorRegistrationsRoute: true,',
+                '    loginMethodsRoute: true,',
                 '    // the routes that answer the link of an invitation, see the InvitationController',
                 '    invitationRoutes: true',
                 ''
@@ -374,7 +389,7 @@ export class AddZibriCommand extends BaseAddCommand<AddZibriConfiguration> {
                 '        // accepts it, see env.ts, and works for a week. Following one later mails a new one',
                 '        token: ZIBRI_DI_TOKENS.INVITATION_OPTIONS,',
                 '        useFactory: (): InvitationOptions => ({',
-                '            acceptInvitationUrl: requireUrlEnv(\'ACCEPT_INVITATION_URL\'),',
+                '            acceptInvitationUrl: env.acceptInvitationUrl,',
                 '            invitationEmail: InvitationEmail,',
                 '            tokenExpiresInMs: Ms.DAY * 7,',
                 '            onExpiredToken: \'renew\'',
@@ -407,8 +422,36 @@ export class AddZibriCommand extends BaseAddCommand<AddZibriConfiguration> {
         await FsUtilities.replaceInFile(providersPath, 'GlobalRegistry, InvitationOptions,', 'InvitationOptions,');
         await FsUtilities.replaceInFile(
             providersPath,
-            'import { optionalEnv, requireEnv, requirePortEnv, requireUrlEnv } from \'./env\';',
-            'import { optionalEnv, requireEnv, requirePortEnv, requireUrlEnv, SENDS_MAILS } from \'./env\';'
+            'import { env } from \'./env\';',
+            'import { env, SENDS_MAILS } from \'./env\';'
+        );
+    }
+
+    /**
+     * Lets the WebDAV connections of tenants reach a server on the machine of a developer, like the Nextcloud of the
+     * workspace on localhost, and nowhere else, see ALLOWS_PRIVATE_NETWORKS in its env.ts. Zibri refuses them by
+     * default, as a tenant could otherwise reach the network the api is deployed in.
+     * @param root - The directory of the api.
+     */
+    private async allowPrivateNetworksOnDevelopmentMachines(root: Path): Promise<void> {
+        const providersPath: Path = PathUtilities.resolve(root, 'src', PROVIDERS_FILE_NAME);
+        await FsUtilities.replaceInFile(
+            providersPath,
+            'export const providers: DiProvider<unknown>[] = [',
+            [
+                'export const providers: DiProvider<unknown>[] = [',
+                '    // what the WebDAV connections of tenants reach: any public server, and on the machine of a developer also one',
+                '    // on it, like the Nextcloud of the workspace, see ALLOWS_PRIVATE_NETWORKS in env.ts',
+                '    defineProvider({',
+                '        token: ZIBRI_DI_TOKENS.WEB_DAV_TENANT_CONNECTION_OPTIONS,',
+                '        useValue: { allowedHosts: undefined, allowPrivateNetworks: ALLOWS_PRIVATE_NETWORKS }',
+                '    }),'
+            ].join('\n')
+        );
+        await FsUtilities.replaceInFile(
+            providersPath,
+            'import { env, SENDS_MAILS } from \'./env\';',
+            'import { ALLOWS_PRIVATE_NETWORKS, env, SENDS_MAILS } from \'./env\';'
         );
     }
 
@@ -467,6 +510,10 @@ export class AddZibriCommand extends BaseAddCommand<AddZibriConfiguration> {
 
     private async setupEnvironment(root: Path, name: string, dbServiceName: string, databaseName: string): Promise<void> {
         await EnvUtilities.setupProjectEnvironment(root, false);
+        // the environment model imports global-environment.model.ts from the root of the workspace, outside of the api.
+        // TypeScript 6 refuses a source outside of the rootDir, which defaults to the folder of the tsconfig. It is the
+        // TypeScript the api builds with as soon as another project, such as an Angular one, hoists it to the root
+        await TsConfigUtilities.updateTsConfig(name, { compilerOptions: { rootDir: '../..' } });
         const keys: EnvironmentVariableKey[] = [
             DefaultEnvKeys.ENV,
             DefaultEnvKeys.port(name),

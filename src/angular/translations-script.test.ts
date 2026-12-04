@@ -76,6 +76,60 @@ describe('translations.mjs of the angular template', () => {
         ], 'de'));
     });
 
+    test('takes the translation a library ships for the texts of it the project has, and follows it until the project changes one', async () => {
+        // a library that ships German, named in its package.json, like @service-soft/ui
+        const libraryPath: Path = PathUtilities.resolve(websitePath, 'node_modules', '@acme', 'ui');
+        await FsUtilities.createFile(PathUtilities.resolve(websitePath, 'package.json'), JsonUtilities.stringify({ dependencies: { '@acme/ui': '^1.0.0' } }));
+        await FsUtilities.createFile(PathUtilities.resolve(libraryPath, 'package.json'), JsonUtilities.stringify({
+            name: '@acme/ui',
+            translations: { de: './locale/messages.de.xlf' }
+        }));
+        const required: string = 'This field is required.';
+        const tooLong: string = 'At most <x id="INTERPOLATION" equiv-text="{{ max }}"/> characters.';
+        await FsUtilities.createFile(PathUtilities.resolve(libraryPath, 'locale', 'messages.de.xlf'), xliff([
+            unit('ui.required', required, '<target>Dieses Feld ist erforderlich.</target>'),
+            unit('ui.tooLong', tooLong, '<target>Höchstens <x id="INTERPOLATION" equiv-text="{{ max }}"/> Zeichen.</target>'),
+            // a text of the library the project doesn't use
+            unit('ui.unused', 'Unused', '<target>Ungenutzt</target>')
+        ], 'de'));
+        // the project writes its placeholder differently
+        const projectTooLong: string = 'At most <x id="INTERPOLATION" equiv-text="this.max()"/> characters.';
+        await FsUtilities.createFile(PathUtilities.resolve(websitePath, 'src', 'locale', 'messages.xlf'), xliff([
+            unit('ui.required', required),
+            unit('ui.tooLong', projectTooLong),
+            unit('imprint.link', 'Imprint')
+        ]));
+
+        await CPUtilities.exec(`cd ${websitePath} && node scripts/translations.mjs`);
+
+        const note: string = '<note from="library">@acme/ui</note>';
+        expect(await FsUtilities.readFile(translationPath)).toBe(xliff([
+            unit('ui.required', required, `<target state="translated">Dieses Feld ist erforderlich.</target>\n        ${note}`),
+            unit('ui.tooLong', projectTooLong, `<target state="translated">Höchstens <x id="INTERPOLATION" equiv-text="this.max()"/> Zeichen.</target>\n        ${note}`),
+            unit('imprint.link', 'Imprint', '<target state="new">Imprint</target>')
+        ], 'de'));
+
+        // the library improves a text, and the project translates the other one itself, removing its note
+        await FsUtilities.updateFile(PathUtilities.resolve(libraryPath, 'locale', 'messages.de.xlf'), xliff([
+            unit('ui.required', required, '<target>Bitte füllen Sie dieses Feld aus.</target>'),
+            unit('ui.tooLong', tooLong, '<target>Maximal <x id="INTERPOLATION" equiv-text="{{ max }}"/> Zeichen.</target>')
+        ], 'de'), 'replace');
+        const ownTooLong: string = '<target state="translated">Nicht mehr als <x id="INTERPOLATION" equiv-text="this.max()"/> Zeichen.</target>';
+        await FsUtilities.replaceInFile(
+            translationPath,
+            `<target state="translated">Höchstens <x id="INTERPOLATION" equiv-text="this.max()"/> Zeichen.</target>\n        ${note}`,
+            ownTooLong
+        );
+
+        await CPUtilities.exec(`cd ${websitePath} && node scripts/translations.mjs`);
+
+        expect(await FsUtilities.readFile(translationPath)).toBe(xliff([
+            unit('ui.required', required, `<target state="translated">Bitte füllen Sie dieses Feld aus.</target>\n        ${note}`),
+            unit('ui.tooLong', projectTooLong, ownTooLong),
+            unit('imprint.link', 'Imprint', '<target state="new">Imprint</target>')
+        ], 'de'));
+    });
+
     test('creates the translation of a language that has none yet', async () => {
         await FsUtilities.createFile(PathUtilities.resolve(websitePath, 'src', 'locale', 'messages.xlf'), xliff([unit('imprint.link', 'Imprint')]));
 

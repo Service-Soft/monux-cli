@@ -103,6 +103,10 @@ interface AngularJsonArchitectOptions {
      * Scripts to include.
      */
     scripts?: AngularJsonScriptElement[],
+    /**
+     * The CommonJS dependencies the build doesn't warn about.
+     */
+    allowedCommonJsDependencies?: string[],
     [option: string]: unknown // For extra properties
 }
 

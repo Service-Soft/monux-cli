@@ -46,7 +46,7 @@ export abstract class ZibriUtilities {
 
     // the zibri a workspace is generated with is the one the tests of Monux generated. The templates in templates/zibri
     // edit what its "zi new" writes, so a new version needs the add-zibri and add-angular tests to pass first
-    private static readonly CLI_VERSION: string = '3.2.0';
+    private static readonly CLI_VERSION: string = '3.3.0';
 
     /**
      * Finds the zibri apis of the workspace whose image does not start, as their "versions" folder does not record the

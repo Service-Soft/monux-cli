@@ -1,11 +1,11 @@
 import { Property } from '@service-soft/ngx-entity/entity';
-import { TenantData } from '{{=contractPackage}}';
+import { TenantModel } from '{{=contractPackage}}';
 
 /**
  * A tenant of the api, as the admin app shows and renames it. Deactivating and deleting it are actions of its row, see
  * the TenantService.
  */
-export class Tenant implements TenantData {
+export class Tenant implements TenantModel {
     @Property.string({ displayName: $localize`:@@tenant.id:Id`, format: 'uuid', omitForCreate: true, readonly: true, display: false })
     id!: string;
 
