@@ -191,6 +191,13 @@ export const env: Env = {
 export const SENDS_MAILS: boolean = environment.env === 'stage' || environment.env === 'prod';
 
 /**
+ * Whether the WebDAV connections of tenants may reach a server on this machine or a private network, and one over plain
+ * http, like the Nextcloud of the workspace on localhost. Only on the machine of a developer, in development and from
+ * the images of the local compose file: where the api is deployed, a tenant could reach the network it runs in.
+ */
+export const ALLOWS_PRIVATE_NETWORKS: boolean = environment.env === 'dev' || environment.env === 'local';
+
+/**
  * Reads a value of the mail server, which the workspace may leave unset where the api only logs its mails.
  * @param key - The name of the value in the .env of the workspace.
  * @param value - The value.

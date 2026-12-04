@@ -149,7 +149,7 @@ describe('AddNextcloudCommand', () => {
         // in development on a port of its own, without traefik and Talk, trusting the hosts of local as well
         const devNextcloud: ComposeService | undefined = await findService(mockConstants.DEV_DOCKER_COMPOSE_YAML, 'cloud');
         expect(devNextcloud?.ports).toEqual([{ external: 8081, internal: 80 }]);
-        expect(devNextcloud?.environment).toEqual(expect.arrayContaining([{ key: 'NEXTCLOUD_TRUSTED_DOMAINS', value: 'localhost ${cloud_sub_domain}.localhost' }]));
+        expect(devNextcloud?.environment).toEqual(expect.arrayContaining([{ key: 'NEXTCLOUD_TRUSTED_DOMAINS', value: 'localhost ${cloud_sub_domain}.localhost cloud' }]));
         // where the hook leaves the servers of Talk as they are
         expect(devNextcloud?.build).toBe('./apps/cloud');
         expect(devNextcloud?.environment?.filter(e => e.key.startsWith('TALK_'))).toEqual([]);
@@ -160,7 +160,7 @@ describe('AddNextcloudCommand', () => {
 
         const localNextcloud: ComposeService | undefined = await findService(mockConstants.LOCAL_DOCKER_COMPOSE_YAML, 'cloud');
         expect(localNextcloud?.environment).toEqual(expect.arrayContaining([
-            { key: 'NEXTCLOUD_TRUSTED_DOMAINS', value: 'localhost ${cloud_sub_domain}.localhost' },
+            { key: 'NEXTCLOUD_TRUSTED_DOMAINS', value: 'localhost ${cloud_sub_domain}.localhost cloud' },
             { key: 'OVERWRITEPROTOCOL', value: 'http' },
             { key: 'OVERWRITECLIURL', value: 'http://${cloud_sub_domain}.localhost' }
         ]));

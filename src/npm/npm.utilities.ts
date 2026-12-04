@@ -1,5 +1,5 @@
 import { PACKAGE_JSON_FILE_NAME } from '../constants';
-import { CPUtilities, FsUtilities, JsonUtilities, PathUtilities, Path } from '../encapsulation';
+import { ChalkUtilities, CPUtilities, FsUtilities, JsonUtilities, LogUtilities, PathUtilities, Path } from '../encapsulation';
 import { mergeDeep } from '../utilities';
 import { WorkspaceProject, WorkspaceUtilities } from '../workspace';
 import { NpmPackage } from './npm-package.enum';
@@ -110,6 +110,42 @@ export abstract class NpmUtilities {
      */
     static async installFromWorkspace(projectName: string, packageName: string): Promise<void> {
         await this.run(projectName, `i ${packageName}`, true);
+    }
+
+    /**
+     * Updates the packages of a scope the workspace has installed, such as "@angular", to the latest version the ranges
+     * of its projects allow.
+     * @param scope - The scope, such as "@angular".
+     */
+    static async updateScopeInRoot(scope: `@${string}`): Promise<void> {
+        const scopePath: Path = PathUtilities.resolve('node_modules', scope);
+        if (!await FsUtilities.exists(scopePath)) {
+            return;
+        }
+        const names: string[] = (await FsUtilities.readdir(scopePath)).filter(d => d.isDirectory()).map(d => `${scope}/${d.name}`);
+        if (names.length) {
+            await CPUtilities.exec(`npm update ${names.join(' ')}`, false);
+        }
+    }
+
+    /**
+     * Updates the packages of the workspace with a known vulnerability to the version that fixes it, as far as the
+     * ranges of the projects allow. A workspace keeps the versions of its package-lock.json, so a package that was
+     * fixed after it was installed, like cross-spawn 7.1.0, would stay vulnerable in every project added later.
+     * Warns, rather than failing, when a high or critical one is left, or npm cannot reach its registry.
+     */
+    static async fixVulnerabilities(): Promise<void> {
+        LogUtilities.step('Updating the packages with known vulnerabilities');
+        try {
+            // a vulnerability below high whose fix needs a major version is left, as only the developer can take it
+            await CPUtilities.exec('npm audit fix --audit-level=high', false);
+        }
+        catch {
+            LogUtilities.warning(
+                'Packages of the workspace have high or critical vulnerabilities npm could not fix within their versions. '
+                + `Run ${ChalkUtilities.exampleUsage('npm audit')} to see them`
+            );
+        }
     }
 
     /**

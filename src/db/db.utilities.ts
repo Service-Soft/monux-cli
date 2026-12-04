@@ -1,7 +1,7 @@
 
 import { DATABASES_DIRECTORY_NAME, DEV_DOCKER_COMPOSE_FILE_NAME, GLOBAL_ENVIRONMENT_MODEL_FILE_NAME } from '../constants';
 import { ComposeService, DockerComposeFileName, DockerUtilities } from '../docker';
-import { CryptoUtilities, Dirent, FsUtilities, InquirerUtilities, JsonUtilities, PathUtilities, Path, QuestionsFor } from '../encapsulation';
+import { CPUtilities, CryptoUtilities, Dirent, FsUtilities, InquirerUtilities, JsonUtilities, PathUtilities, Path, QuestionsFor } from '../encapsulation';
 import { DefaultEnvKeys, EnvironmentVariableKey, EnvUtilities } from '../env';
 import { OmitStrict } from '../types';
 import { StringUtilities } from '../utilities';
@@ -68,6 +68,9 @@ export abstract class DbUtilities {
 
     private static readonly VALKEY_PORT: number = 6379;
 
+    // how many seconds a database may take to answer before up gives up, as its first start initializes its volume
+    private static readonly READY_ATTEMPTS: number = 60;
+
     /**
      * Creates the bash init files for setting up default databases and users.
      * @param fileName - The docker compose file get the variables for.
@@ -84,6 +87,73 @@ export abstract class DbUtilities {
                 await this.createInitFile(configs[i], initFileSql, fileName, rootDir);
             }
         }
+    }
+
+    /**
+     * Creates the databases and users of the init files in the database services, also in one that started before.
+     * A service runs its init files itself only on its first start, with an empty volume, so a database added to it
+     * later, like the one of a Nextcloud added to the database of an api, was never created. Each file creates only
+     * what is missing, so running them on every start changes nothing that exists.
+     * Starts the database services, waits until each answers over its network, and runs every init file in it.
+     * @param compose - The docker compose command of the workspace, with its files and environment.
+     * @param rootDir - The directory of the Monux monorepo.
+     * @throws When a database does not answer within a minute, or an init file fails.
+     */
+    static async createDatabases(compose: string, rootDir: string): Promise<void> {
+        const dbs: ComposeService[] = await this.getAvailableDatabases(rootDir);
+        if (!dbs.length) {
+            return;
+        }
+        await CPUtilities.exec(`${compose} up -d ${dbs.map(db => db.name).join(' ')}`);
+        for (const db of dbs) {
+            const type: DbType = await this.getDbTypeForService(db.name, rootDir);
+            await this.waitUntilReady(compose, db.name, type);
+            const configs: DbInitConfig[] = await this.getInitConfigsForDb(db.name, rootDir);
+            for (let i: number = 0; i < configs.length; i++) {
+                await CPUtilities.resolveOutput(this.getRunInitFileCommand(compose, db.name, type, `${i}.sql`));
+            }
+        }
+    }
+
+    /**
+     * Waits until a database answers over its network. On the first start with an empty volume, the image runs its
+     * init files on a server of its own that answers no network, and then restarts, so a database that answers over
+     * the network is the one that stays.
+     * @param compose - The docker compose command of the workspace.
+     * @param serviceName - The database service.
+     * @param type - The type of the database.
+     * @throws When it does not answer within a minute.
+     */
+    private static async waitUntilReady(compose: string, serviceName: string, type: DbType): Promise<void> {
+        const command: string = type === DbType.POSTGRES
+            ? `${compose} exec -T ${serviceName} pg_isready -h 127.0.0.1 -U postgres`
+            : `${compose} exec -T ${serviceName} sh -c 'mariadb-admin ping -h 127.0.0.1 -uroot -p"$MARIADB_ROOT_PASSWORD" --silent'`;
+        for (let attempt: number = 0; attempt < this.READY_ATTEMPTS; attempt++) {
+            try {
+                await CPUtilities.resolveOutput(command);
+                return;
+            }
+            catch {
+                await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+        }
+        throw new Error(`The database service "${serviceName}" did not answer within a minute.`);
+    }
+
+    /**
+     * The command that runs an init file in its database service, as the administrator of the database, stopping at
+     * the first error.
+     * @param compose - The docker compose command of the workspace.
+     * @param serviceName - The database service.
+     * @param type - The type of the database.
+     * @param fileName - The init file, like `1.sql`.
+     * @returns The command.
+     */
+    private static getRunInitFileCommand(compose: string, serviceName: string, type: DbType, fileName: string): string {
+        const path: string = `/docker-entrypoint-initdb.d/${fileName}`;
+        return type === DbType.POSTGRES
+            ? `${compose} exec -T ${serviceName} psql -U postgres -v ON_ERROR_STOP=1 -q -f ${path}`
+            : `${compose} exec -T ${serviceName} sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" < ${path}'`;
     }
 
     private static async createInitFile(

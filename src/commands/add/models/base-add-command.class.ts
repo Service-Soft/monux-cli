@@ -1,4 +1,5 @@
 import { InquirerUtilities, PathUtilities, QuestionsFor } from '../../../encapsulation';
+import { NpmUtilities } from '../../../npm';
 import { OmitStrict } from '../../../types';
 import { WorkspaceUtilities } from '../../../workspace';
 import { AddConfiguration } from './add-configuration.model';
@@ -19,6 +20,7 @@ export abstract class BaseAddCommand<ConfigurationType extends AddConfiguration 
         // first, as the type of the project decides how its environment is generated while it is added.
         await WorkspaceUtilities.addProjectConfig(this.baseConfig.name, this.baseConfig.type, PathUtilities.resolve('.'));
         await this.run();
+        await NpmUtilities.fixVulnerabilities();
     }
 
     /**

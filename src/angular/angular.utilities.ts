@@ -1,4 +1,5 @@
-import { CPUtilities, FsUtilities, JsonUtilities, Path } from '../encapsulation';
+import { CPUtilities, FsUtilities, JsonUtilities, LogUtilities, Path } from '../encapsulation';
+import { NpmUtilities } from '../npm';
 import { DeepPartial } from '../types';
 import { mergeDeep, optionsToCliString } from '../utilities';
 import { AngularJson } from './angular-json.model';
@@ -118,6 +119,18 @@ export abstract class AngularUtilities {
         return title != undefined && this.TITLE_REGEX.test(title)
             ? true
             : 'The name needs to be without quotes, "<", ">", "{", "}" and "\\"';
+    }
+
+    /**
+     * Updates the Angular packages and the @service-soft libraries the workspace already has to the latest version their
+     * ranges allow, before a new Angular project is added: the project gets that version, and the ones there are would
+     * otherwise stay on an older one, and npm would put the new project's own copy of Angular into its node_modules,
+     * where the build finds two of @angular/core, and the packages at the root none of what only the new project has.
+     */
+    static async updateWorkspacePackages(): Promise<void> {
+        LogUtilities.step('Updating the Angular packages of the workspace, so that the new project shares them');
+        await NpmUtilities.updateScopeInRoot('@angular');
+        await NpmUtilities.updateScopeInRoot('@service-soft');
     }
 
     /**

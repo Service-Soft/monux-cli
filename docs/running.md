@@ -18,7 +18,8 @@ of every project from the root of the workspace.
 
 `mx up` first runs [`mx prepare`](./environment.md#reading-values-in-a-project), which validates the environment and
 writes the files the projects read. Then it pulls the images, builds the ones of the workspace on the latest of their
-base images and starts the containers, in the background:
+base images, creates the databases and their users that are missing, see [Databases](./databases.md), and starts the
+containers, in the background:
 
 ```sh
 docker compose -f <compose file> -p <workspace> --env-file .env --env-file .env.public pull --ignore-buildable

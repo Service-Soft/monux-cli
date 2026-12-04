@@ -75,6 +75,11 @@ describe('AddZibriCommand', () => {
         expect(await FsUtilities.readFile(PathUtilities.resolve(apiPath, 'src', 'providers.ts'))).toContain('token: ZIBRI_DI_TOKENS.INVITATION_OPTIONS,');
         // only stage and prod send mails, so the images of the local compose file start without a mail server
         expect(await FsUtilities.readFile(PathUtilities.resolve(apiPath, 'src', 'providers.ts'))).toContain('useFactory: () => !SENDS_MAILS');
+        // the WebDAV connections of tenants reach a server on the machine of a developer only, like the Nextcloud of the workspace
+        expect(await FsUtilities.readFile(PathUtilities.resolve(apiPath, 'src', 'providers.ts')))
+            .toContain('useValue: { allowedHosts: undefined, allowPrivateNetworks: ALLOWS_PRIVATE_NETWORKS }');
+        expect(await FsUtilities.readFile(PathUtilities.resolve(apiPath, 'src', 'env.ts')))
+            .toContain("export const ALLOWS_PRIVATE_NETWORKS: boolean = environment.env === 'dev' || environment.env === 'local';");
         expect(await FsUtilities.readFile(PathUtilities.resolve(apiPath, 'src', 'data-sources', 'db', 'entities.ts'))).toContain('    TenantDeletion,\n    Invitation,');
 
         await GeneratedProjectUtilities.validate('api');

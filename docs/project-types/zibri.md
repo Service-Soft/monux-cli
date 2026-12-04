@@ -75,6 +75,15 @@ A zibri api sends its mails, such as invitations and password resets, only on st
 
 Stage and production need the mail server in `.env`. See [What stage and production need](../deploying.md#what-stage-and-production-need).
 
+## Reaching a server on the machine
+
+The WebDAV connections of the tenants of a zibri api, such as to a Nextcloud for the calendar of the due dates of
+the tasks, reach only public servers over https on stage and production, so that a tenant cannot reach the network
+the api runs in. In `dev` and `local` they also reach a server on the machine or a private network, and one over plain
+http, like the [Nextcloud](./nextcloud.md) of the workspace at `http://localhost:8081/remote.php/dav/`:
+`ALLOWS_PRIVATE_NETWORKS` of `src/env.ts`, which `src/providers.ts` hands to
+`ZIBRI_DI_TOKENS.WEB_DAV_TENANT_CONNECTION_OPTIONS`.
+
 ## See also
 
 - [Angular app](./angular-app.md) — the app for this api

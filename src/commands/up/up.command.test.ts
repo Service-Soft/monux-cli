@@ -1,8 +1,10 @@
 import { describe, beforeEach, jest, test, expect, afterEach } from '@jest/globals';
 
 import { FileMockUtilities, getMockConstants, MockConstants, inquireMock } from '../../__testing__';
+import { DbType, DbUtilities } from '../../db';
 import { DockerUtilities, FullyParsedDockerService } from '../../docker';
 import { CPUtilities, InquirerUtilities, LogUtilities, PathUtilities } from '../../encapsulation';
+import { DefaultEnvKeys } from '../../env';
 import { DownCommand } from '../down';
 import { UpCommand } from './up.command';
 
@@ -90,6 +92,52 @@ describe('UpCommand', () => {
         expect(warning).toHaveBeenCalledWith(expect.stringContaining('Could not pull the latest images'));
         await new DownCommand().start(['d']);
     }, 20000 /** We call up and down. */);
+
+    // the image runs its init files only on its first start, with an empty volume, so a database added to a service
+    // that started before, like the one of a Nextcloud added to the database of an api, was never created
+    test('creates a database added to a database service that started before', async () => {
+        await FileMockUtilities.setup(mockConstants, undefined, {
+            DOCKER_COMPOSE_YAML: '',
+            DEV_DOCKER_COMPOSE_YAML: '',
+            LOCAL_DOCKER_COMPOSE_YAML: '',
+            STAGE_DOCKER_COMPOSE_YAML: ''
+        });
+        const compose: string = 'docker compose -f dev.docker-compose.yaml -p up-command --env-file .env --env-file .env.public';
+        try {
+            // the database of a first project, created by the image on the first start
+            await DbUtilities['createPostgresDatabase']('db', 'first');
+            await DbUtilities['addDbInitConfig']('db', {
+                type: DbType.POSTGRES,
+                nameEnvVariable: DefaultEnvKeys.dbName('db', 'first'),
+                passwordEnvVariable: DefaultEnvKeys.dbPassword('db', 'first'),
+                userEnvVariable: DefaultEnvKeys.dbUser('db', 'first')
+            });
+            await new UpCommand().start(['u']);
+            // a second project added later, sharing the service
+            InquirerUtilities['inquire'] = jest.fn(inquireMock({
+                fileName: 'dev.docker-compose.yaml',
+                dbComposeService: 'db',
+                databaseName: 'second'
+            }));
+            await DbUtilities.configureDb('second', DbType.POSTGRES, mockConstants.PROJECT_DIR);
+
+            await new UpCommand().start(['u']);
+
+            const databases: string = await CPUtilities.resolveOutput(
+                `${compose} exec -T db psql -U postgres -tAc "SELECT datname FROM pg_database WHERE datname IN ('first', 'second') ORDER BY datname"`
+            );
+            expect(databases.split('\n')).toEqual(['first', 'second']);
+            // and its user, who logs in to it
+            const user: string = await CPUtilities.resolveOutput(
+                `${compose} exec -T db psql -U postgres -tAc "SELECT rolname FROM pg_roles WHERE rolname = 'second_user'"`
+            );
+            expect(user).toBe('second_user');
+        }
+        finally {
+            // with the volume, so the next run starts empty again
+            await CPUtilities.exec(`${compose} down -v`);
+        }
+    }, 180000 /** We start a database twice, pulling its image first. */);
 
     afterEach(() => {
         jest.restoreAllMocks();

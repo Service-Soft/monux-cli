@@ -3,6 +3,11 @@ import json5 from 'json5';
 import { customTsStringToValue, CustomTsValues, customTsValueToString } from './custom-ts.resolver';
 
 /**
+ * The comments at the start of an entry of an object, line and block comments alike, with the whitespace around them.
+ */
+const LEADING_COMMENTS: RegExp = /^(?:\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/))*\s*/;
+
+/**
  * Utilities for parsing and stringifying json.
  */
 export abstract class JsonUtilities {
@@ -65,7 +70,7 @@ export abstract class JsonUtilities {
         }
 
         // Handle arrow functions
-        if (/^\(?\s*\w+\s*(,\s*\w+\s*)*\)?\s*=>/.test(strippedValue)) {
+        if (/^(\(\s*(\w+\s*(,\s*\w+\s*)*)?\)|\w+)\s*=>/.test(strippedValue)) {
             return eval(strippedValue) as T;
         }
 
@@ -149,9 +154,11 @@ export abstract class JsonUtilities {
         const objectEntries: string[] = this.splitIntoEntries(innerContent);
         const res: Record<string, unknown> = {};
         for (const entry of objectEntries) {
-            const separatorIndex: number = entry.indexOf(':');
-            const key: string = entry.slice(0, separatorIndex).trim();
-            const val: string = entry.slice(separatorIndex + 1).trim();
+            // the comments above an entry are no part of its key
+            const property: string = entry.replace(LEADING_COMMENTS, '');
+            const separatorIndex: number = property.indexOf(':');
+            const key: string = property.slice(0, separatorIndex).trim();
+            const val: string = property.slice(separatorIndex + 1).trim();
             if (key && val) {
                 res[key] = this.parseAsTs(val);
             }
@@ -172,8 +179,10 @@ export abstract class JsonUtilities {
     private static splitIntoEntries(value: string): string[] {
         const result: string[] = [];
         let currentEntry: string = '';
-        let isInsideString: boolean = false;
-        let isInsideComment: boolean = false;
+        // the quote that opened the string the current character is in, so a ' inside "…" or `…` does not end it
+        let stringDelimiter: string | undefined;
+        // the characters that end the comment the current character is in: a new line or */
+        let commentEnd: string | undefined;
         let nestingLevel: number = 0; // Track object/array nesting levels
         let parenLevel: number = 0; // Track function headers
 
@@ -181,24 +190,33 @@ export abstract class JsonUtilities {
             const char: string = value[i];
             const nextChar: string | undefined = value[i + 1];
 
-            if (this.isStringDelimiter(char, isInsideComment)) {
-                isInsideString = !isInsideString;
-                currentEntry += char;
+            if (stringDelimiter != undefined) {
+                // an escaped character, such as \', never ends the string
+                const length: number = char === '\\' ? 2 : 1;
+                currentEntry += value.slice(i, i + length);
+                i += length - 1;
+                stringDelimiter = char === stringDelimiter ? undefined : stringDelimiter;
                 continue;
             }
 
-            if (this.isStartOfComment(char, nextChar)) {
-                isInsideComment = true;
-                currentEntry += char;
-                continue;
-            }
-            if (this.isEndOfComment(char, nextChar)) {
-                isInsideComment = false;
-                currentEntry += char;
+            if (commentEnd != undefined) {
+                const isEnd: boolean = value.startsWith(commentEnd, i);
+                currentEntry += isEnd ? commentEnd : char;
+                i += isEnd ? commentEnd.length - 1 : 0;
+                commentEnd = isEnd ? undefined : commentEnd;
                 continue;
             }
 
-            if (isInsideString || isInsideComment) {
+            // a comment holds anything, quotes, commas and colons included, so it is detected before all of them
+            if (char === '/' && (nextChar === '/' || nextChar === '*')) {
+                commentEnd = nextChar === '/' ? '\n' : '*/';
+                currentEntry += `${char}${nextChar}`;
+                i++;
+                continue;
+            }
+
+            if (char === '\'' || char === '"' || char === '`') {
+                stringDelimiter = char;
                 currentEntry += char;
                 continue;
             }
@@ -248,18 +266,6 @@ export abstract class JsonUtilities {
 
     private static isEndOfRootLevelEntry(char: string, nestingLevel: number, parenLevel: number): boolean {
         return char === ',' && nestingLevel === 0 && parenLevel === 0;
-    }
-
-    private static isEndOfComment(char: string, nextChar: string): boolean {
-        return char === '*' && nextChar === '/';
-    }
-
-    private static isStartOfComment(char: string, nextChar: string): boolean {
-        return char === '/' && nextChar === '*';
-    }
-
-    private static isStringDelimiter(char: string, isInsideComment: boolean): boolean {
-        return (char === '\'' || char === '"') && !isInsideComment;
     }
 
     private static objectToTsString(value: object, currentIndent: number): string {

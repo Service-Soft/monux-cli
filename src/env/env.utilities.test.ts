@@ -217,6 +217,43 @@ describe('EnvUtilities', () => {
         expect(prodDomain).toEqual('admin.test.com');
     });
 
+    test('addCalculatedVariable keeps the calculations of the developer as they are, comments included', async () => {
+        const environmentModelFilePath: Path = PathUtilities.resolve(mockConstants.PROJECT_DIR, GLOBAL_ENVIRONMENT_MODEL_FILE_NAME);
+        // comments with the commas, colons and quotes that separate entries, keys and strings
+        const comment: string = '    // the website, the same in every environment: as the imprint states it, the developer\'s "own" url';
+        const websiteBaseUrl: EnvironmentVariableKey = DefaultEnvKeys.baseUrl('website');
+        await FsUtilities.replaceInFile(
+            environmentModelFilePath,
+            'type CalculatedGlobalEnvironment = {',
+            `type CalculatedGlobalEnvironment = {\n    // the website: its url, see the imprint\n    ${websiteBaseUrl}: string,`
+        );
+        await FsUtilities.replaceInFile(
+            environmentModelFilePath,
+            '> = {',
+            `> = {\n${comment}\n    ${websiteBaseUrl}: () => 'https://service-soft.de', /* a block comment, with a comma */`
+        );
+
+        await EnvUtilities.addCalculatedVariable({
+            key: DefaultEnvKeys.domain('website'),
+            value: () => 'service-soft.de',
+            required: true,
+            type: 'string'
+        });
+
+        const after: string = await FsUtilities.readFile(environmentModelFilePath);
+        expect(after).toContain([
+            '> = {',
+            comment,
+            `    ${websiteBaseUrl}: () => 'https://service-soft.de', /* a block comment, with a comma */`,
+            '    env: (env, fileName) => {'
+        ].join('\n'));
+        expect(after).toContain('        }\n    },\n    website_domain: () => \'service-soft.de\'\n};');
+        expect(await EnvUtilities.getEnvVariable(websiteBaseUrl, 'docker-compose.yaml', PathUtilities.resolve('.')))
+            .toEqual('https://service-soft.de');
+        expect(await EnvUtilities.getEnvVariable(DefaultEnvKeys.domain('website'), 'docker-compose.yaml', PathUtilities.resolve('.')))
+            .toEqual('service-soft.de');
+    });
+
     test('validate', async () => {
         const variable: EnvVariable = fakeEnvVariable({ required: true, type: 'number', value: 42 });
         await EnvUtilities.addStaticVariable(variable, false);
@@ -306,6 +343,55 @@ describe('EnvUtilities', () => {
             'export const environment: Environment = {',
             '};'
         ]);
+    });
+
+    test('the environment of a server project reads a value the .env does not have yet, which names itself at the start', async () => {
+        await WorkspaceUtilities.createConfig();
+        await WorkspaceUtilities.addProjectConfig('api', AddType.ZIBRI, PathUtilities.resolve('.'));
+        const apiPath: Path = PathUtilities.resolve(mockConstants.APPS_DIR, 'api');
+        await FsUtilities.createFile(PathUtilities.resolve(apiPath, 'package.json'), '{ "name": "api" }');
+        await EnvUtilities.setupProjectEnvironment(apiPath, true);
+        const port: EnvironmentVariableKey = DefaultEnvKeys.port('api');
+        await EnvUtilities.addStaticVariable({ key: port, value: 3000, required: true, type: 'number' }, false);
+        // declared in the global environment, but not yet in .env, like a secret the developer still has to set
+        await FsUtilities.replaceInFile(mockConstants.ENV, `${port}=3000`, '');
+
+        await EnvUtilities.addProjectVariableKey(
+            'api',
+            PathUtilities.resolve(apiPath, 'src', 'environment', 'environment.model.ts'),
+            port,
+            false,
+            PathUtilities.resolve('.')
+        );
+
+        const environment: string = await FsUtilities.readFile(PathUtilities.resolve(apiPath, 'src', 'environment', 'environment.ts'));
+        expect(environment).toContain(`    ${port}: readNumber('${port}')`);
+        expect(environment).toContain('function readNumber');
+        expect(await FsUtilities.readFile(PathUtilities.resolve(apiPath, '.env'))).not.toContain(port);
+    });
+
+    test('the environment of a project is built with an optional variable that has no line in .env, as one without a value', async () => {
+        await WorkspaceUtilities.createConfig();
+        await WorkspaceUtilities.addProjectConfig('api', AddType.ZIBRI, PathUtilities.resolve('.'));
+        const apiPath: Path = PathUtilities.resolve(mockConstants.APPS_DIR, 'api');
+        await FsUtilities.createFile(PathUtilities.resolve(apiPath, 'package.json'), '{ "name": "api" }');
+        await EnvUtilities.setupProjectEnvironment(apiPath, true);
+        await EnvUtilities.addStaticVariable({ key: DefaultEnvKeys.WEBSERVER_MAIL_HOST, value: undefined, required: false, type: 'string' }, false);
+        // declared optional in the global environment, the line left out of .env, which validate takes as well
+        await FsUtilities.replaceInFile(mockConstants.ENV, `${DefaultEnvKeys.WEBSERVER_MAIL_HOST}=`, '');
+        expect(await EnvUtilities.validate(PathUtilities.resolve('.'), LOCAL_DOCKER_COMPOSE_FILE_NAME)).toEqual([]);
+
+        // failing on a missing variable, as mx prepare does
+        await EnvUtilities.addProjectVariableKey(
+            'api',
+            PathUtilities.resolve(apiPath, 'src', 'environment', 'environment.model.ts'),
+            DefaultEnvKeys.WEBSERVER_MAIL_HOST,
+            true,
+            PathUtilities.resolve('.')
+        );
+
+        const environment: string = await FsUtilities.readFile(PathUtilities.resolve(apiPath, 'src', 'environment', 'environment.ts'));
+        expect(environment).toContain(`    ${DefaultEnvKeys.WEBSERVER_MAIL_HOST}: readOptionalString('${DefaultEnvKeys.WEBSERVER_MAIL_HOST}')`);
     });
 
     test('the environment of a server project reads its values at runtime, from a .env next to it', async () => {

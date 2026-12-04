@@ -60,7 +60,9 @@ It adds these values, next to the ones of [its database](../databases.md#adding-
 
 > [!NOTE]
 > Nextcloud takes the administrator and its trusted domains, the domains it answers, once: when it installs itself on
-> its first start. Change them afterwards in Nextcloud, such as with `occ config:system:set trusted_domains`.
+> its first start. Change them afterwards in Nextcloud, such as with `occ config:system:set trusted_domains`. In `dev`
+> and `local` it trusts `localhost`, its sub domain of `localhost` and the name of its service, such as `cloud`, which
+> the containers of `local`, like a zibri api, reach it by.
 
 ## Running Nextcloud in development
 

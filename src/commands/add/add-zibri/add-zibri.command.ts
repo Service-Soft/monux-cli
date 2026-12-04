@@ -142,6 +142,7 @@ export class AddZibriCommand extends BaseAddCommand<AddZibriConfiguration> {
         await this.registerControllers(root);
         await this.addInvitationsAndTenantDeletion(root);
         await this.logMailsOnDevelopmentMachines(root);
+        await this.allowPrivateNetworksOnDevelopmentMachines(root);
         await this.useContract(root, contract);
         await TsLibraryUtilities.install(contract, config.name);
 
@@ -423,6 +424,34 @@ export class AddZibriCommand extends BaseAddCommand<AddZibriConfiguration> {
             providersPath,
             'import { env } from \'./env\';',
             'import { env, SENDS_MAILS } from \'./env\';'
+        );
+    }
+
+    /**
+     * Lets the WebDAV connections of tenants reach a server on the machine of a developer, like the Nextcloud of the
+     * workspace on localhost, and nowhere else, see ALLOWS_PRIVATE_NETWORKS in its env.ts. Zibri refuses them by
+     * default, as a tenant could otherwise reach the network the api is deployed in.
+     * @param root - The directory of the api.
+     */
+    private async allowPrivateNetworksOnDevelopmentMachines(root: Path): Promise<void> {
+        const providersPath: Path = PathUtilities.resolve(root, 'src', PROVIDERS_FILE_NAME);
+        await FsUtilities.replaceInFile(
+            providersPath,
+            'export const providers: DiProvider<unknown>[] = [',
+            [
+                'export const providers: DiProvider<unknown>[] = [',
+                '    // what the WebDAV connections of tenants reach: any public server, and on the machine of a developer also one',
+                '    // on it, like the Nextcloud of the workspace, see ALLOWS_PRIVATE_NETWORKS in env.ts',
+                '    defineProvider({',
+                '        token: ZIBRI_DI_TOKENS.WEB_DAV_TENANT_CONNECTION_OPTIONS,',
+                '        useValue: { allowedHosts: undefined, allowPrivateNetworks: ALLOWS_PRIVATE_NETWORKS }',
+                '    }),'
+            ].join('\n')
+        );
+        await FsUtilities.replaceInFile(
+            providersPath,
+            'import { env, SENDS_MAILS } from \'./env\';',
+            'import { ALLOWS_PRIVATE_NETWORKS, env, SENDS_MAILS } from \'./env\';'
         );
     }
 

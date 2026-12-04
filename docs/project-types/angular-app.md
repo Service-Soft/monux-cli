@@ -39,6 +39,10 @@ may open, from the permissions in the [contract library](./zibri.md#adding-a-zib
 The app installs as a progressive web app: it opens without a connection, keeps the changes made offline and syncs
 them once the connection is back. Errors of the app are sent to the logs of the api.
 
+The pages of logging in, resetting a password and accepting an invitation come from `@service-soft/ngx-auth`, which
+draws only their heading and form. Their width and the space around them are the app's, in
+`src/app/components/auth-layout`, so a change of the layout of the app reaches them there.
+
 Every page is rendered in the browser, as everything the app shows needs a login.
 
 ## Running an Angular app in development
@@ -48,7 +52,7 @@ with `mx admin start`. It is reached on `http://localhost:4200` and logs in agai
 
 | Script | What it does |
 |---|---|
-| `npm start` | Serves the app in development, in its first language |
+| `npm start` | Serves the app in development, one dev server per language, see [Localization](../localization.md#checking-a-translation-during-development) |
 | `npm run build` | Builds the app in every language |
 | `npm test` | Runs its tests once |
 | `npm run lint` | Lints it, `npm run lint:fix` fixes what can be fixed |

@@ -4,7 +4,7 @@ Every release of Monux, newest first: what it adds, changes, fixes and removes, 
 change to keep working with it. Versions follow [semantic versioning](https://semver.org): a major version can need
 changes to a workspace, and says which.
 
-## 3.1.0 - 2026-12-02
+## 3.1.0 - 2026-12-04
 
 Monux adds Nextcloud as a project type, and workspaces without stage. It generates zibri apis with zibri 3.3, and
 Angular projects with the `@service-soft` libraries 22.4. A workspace generated with 3.0 keeps working without
@@ -58,6 +58,17 @@ changes. The steps below bring the fixes and additions of this release into it.
 
 ### Fixed
 
+- `mx up` creates a database added to a database service that started before, such as the one of a Nextcloud added
+  to the database of an api. The service runs its init scripts only on its first start, with an empty volume, so the
+  database and its user were never created, and the project using them failed to start. `mx up` now starts the
+  database services first, waits until each answers, and runs every init script in it, each creating only what is
+  missing, before it starts the rest. See [Databases](./docs/databases.md).
+- The WebDAV connections of a zibri api reach the Nextcloud of the workspace in `dev` and `local`, on localhost and
+  over plain http, which zibri refuses by default. `ALLOWS_PRIVATE_NETWORKS` of its `src/env.ts` allows it there and
+  nowhere else, see [Reaching a server on the machine](./docs/project-types/zibri.md#reaching-a-server-on-the-machine).
+- Nextcloud trusts the name of its service in `dev` and `local`, such as `cloud`, beside `localhost` and its sub domain
+  of `localhost`. A container of `local`, like a zibri api, reaches it only by that name, and Nextcloud refused it as
+  an untrusted domain.
 - `mx add` keeps what was added to the compose files by hand. It wrote them again with only the keys it knows, so a
   `healthcheck`, `deploy`, `ulimits` or `cap_drop` of a service, an extension `x-…` of the file, or the `driver` of a
   volume or network was gone after it, and a `restart` of a service was set back to `unless-stopped`. Their comments
@@ -68,9 +79,35 @@ changes. The steps below bring the fixes and additions of this release into it.
   images there are.
 - The language switcher works with the dev server. It served its one language at the root, while the switcher links
   to `/<language>/…` like the build, so every switch showed the page for unknown urls. The dev server serves a language
-  below its subPath now: `npm start` the first, on the port of the project, and `npm run start:<code>` each other one,
-  on the ports after it. Each forwards the paths of the other languages to their dev servers (`proxy.<code>.json`), so
-  the switcher works while they run.
+  below its subPath now, one dev server per language: the first on the port of the project, each other one on that
+  port plus 10000 for each language before it, like 4200 and 14200. `npm start` starts all of them with
+  `scripts/start.mjs`, and `npm start -- <code>` only the ones given. Each forwards the paths of the other languages to
+  their dev servers (`proxy.<code>.json`), so the switcher works like in production. The api of an app takes the
+  requests of these dev servers in development only, as `DEV_SERVER_URLS` of its `cors-origins.ts`.
+- `mx add` and `mx prepare` read a `global-environment.model.ts` with comments. A comment with a comma, a colon or a
+  quote between the calculated values, or one before a value in the types, was read as a value, and a calculation
+  without parameters, like `() => 'Recklinghausen'`, as a string: `mx prepare` failed with
+  `calculate is not a function`, and `mx add` wrote the calculations back broken. `mx add` now adds its calculations
+  below the ones there are and leaves those, and their comments, as they are.
+- The `environment.ts` of a server project, like a zibri api, keeps a value the `.env` does not have yet. `mx add`
+  and `mx prepare` left it out, and the api no longer compiled; now it starts and fails naming the value, as for one
+  that is empty.
+- An Angular project added to a workspace with another one shares its Angular. `mx add` installed the latest patch of
+  Angular for the new project, and npm kept the others on theirs and put a second `@angular/core` into the
+  `node_modules` of the new project, which its build failed on. `mx add` now updates the `@angular` and
+  `@service-soft` packages of the workspace first, within their ranges.
+- `mx add` updates the packages with known vulnerabilities, within their ranges, like `cross-spawn` 7.0.6, whose
+  command injection on Windows is fixed in 7.1.0: a workspace kept the version of its `package-lock.json` in every
+  project it added later. It warns when a high or critical one is left that needs a major version.
+- The budget of the initial bundle of a generated app warns from 1MB and fails from 1.5MB, where the app as generated
+  was over its 600kB.
+- `mx prepare` takes an optional variable of `global-environment.model.ts` that has no line in `.env` or `.env.public`,
+  as one without a value, as `mx prepare` validated it already. It failed with `Could not find variable <name>`, so
+  every optional variable needed an empty line.
+- The login, the password reset and the invitation of a generated app are laid out like its other pages. The pages of
+  `@service-soft/ngx-auth` draw only their heading and form, so they started at the edge of the screen: the routes of
+  `auth.routes.ts` are now children of an `AuthLayoutComponent`, the section of every page with the form in a column of
+  `max-w-md`.
 
 - Workspaces use traefik v3.7. Traefik v3.6 no longer receives security fixes since 2026-08-16, and several
   advisories published after that date are only fixed in v3.7.
@@ -96,6 +133,13 @@ changes. The steps below bring the fixes and additions of this release into it.
 
 ### Upgrading an existing workspace
 
+- In a zibri api whose tenants connect to a WebDAV server, like the Nextcloud of the workspace, add
+  `ALLOWS_PRIVATE_NETWORKS` to `src/env.ts` and its provider to the start of `providers` in `src/providers.ts`, both
+  as in the template, and import it there from `./env`.
+- In a workspace with Nextcloud, add the name of its service to `NEXTCLOUD_TRUSTED_DOMAINS` of its service and of its
+  background jobs in `dev.docker-compose.yaml` and `local.docker-compose.yaml`, such as
+  `localhost ${cloud_sub_domain}.localhost cloud`. A Nextcloud installed before takes it with
+  `occ config:system:set trusted_domains 2 --value=cloud`, see [Running occ](./docs/project-types/nextcloud.md#running-occ).
 - Upgrade the libraries together. In every Angular project, set every `@service-soft` library but
   `@service-soft/eslint-config` to `^22.4.1`. In every zibri api and its contract library, set `zibri` and
   `zibri-contract` to `^3.3.0`, as the libraries 22.4 need `zibri-contract` 3.3. Run `npm install`, and follow
@@ -151,11 +195,23 @@ changes. The steps below bring the fixes and additions of this release into it.
 - In a website or an app with more than one language, add `"baseHref": "/<subPath>/"` of the first language to the
   `development` configuration of `build` in `angular.json`. For each other language, add a configuration
   `development-<code>` to `build` with `localize: ["<code>"]` and its `baseHref`, one to `serve` with
-  `"buildTarget": "<project>:build:development-<code>"`, and the script
-  `"start:<code>": "npm run prestart --if-present && ng serve --port <port> --configuration development-<code>"` to its
-  `package.json`, on the port after the one before. For every language, write `proxy.<code>.json` with an entry
+  `"buildTarget": "<project>:build:development-<code>"`. In its `package.json`, add for every language the script
+  `"start:<code>": "ng serve --port <port> --configuration <configuration>"`, with `development` for the first language
+  and its port the one of the project, and for each other one `development-<code>` on the port of the project plus
+  10000 for each language before it. Set `"start": "node scripts/start.mjs"` and copy
+  [`scripts/start.mjs`](./templates/angular/scripts/start.mjs) without its first and last line, `{{#multilingual}}` and
+  `{{/multilingual}}`. For every language, write `proxy.<code>.json` with an entry
   `"^/<subPath>(/|\\?|$)": { "target": "http://localhost:<port>", "ws": true }` per other language, and add
-  `"proxyConfig": "proxy.<code>.json"` to its configuration of `serve`.
+  `"proxyConfig": "proxy.<code>.json"` to its configuration of `serve`. In the `cors-origins.ts` of its api, add
+  `const DEV_SERVER_URLS: string[] = ['http://localhost:<port>'];` with the port of each other language, pass it as
+  the second argument of `resolveCorsOrigins`, and take its urls only when `environment.env === 'dev'`, like
+  [`cors-origins.ts`](./templates/zibri/src/cors-origins.ts).
+- Run `npm audit fix --audit-level=high` at the root of the workspace, which updates `cross-spawn` to 7.1 among others.
+- In an app, set the budget of type `initial` in `angular.json` to `"maximumWarning": "1MB"` and
+  `"maximumError": "1.5MB"`.
+- In an app, copy [`components/auth-layout`](./templates/angular-app/src/app/components/auth-layout) into `src/app`
+  and make the routes of `auth.routes.ts` the `children` of `{ path: '', component: AuthLayoutComponent }`, like
+  [`auth.routes.ts`](./templates/angular-app/src/app/auth.routes.ts).
 
 ## 3.0.0 - 2026-11-21
 

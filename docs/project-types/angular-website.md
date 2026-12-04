@@ -23,7 +23,7 @@ basic auth is in front of it.
 
 | Script | What it does |
 |---|---|
-| `npm start` | Serves the website in development, in its first language |
+| `npm start` | Serves the website in development, one dev server per language, see [Localization](../localization.md#checking-a-translation-during-development) |
 | `npm run build` | Builds the website in every language and prerenders its pages |
 | `npm test` | Runs its tests once |
 | `npm run lint` | Lints it, `npm run lint:fix` fixes what can be fixed |

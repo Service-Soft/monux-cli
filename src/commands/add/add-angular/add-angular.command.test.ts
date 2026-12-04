@@ -90,8 +90,10 @@ describe('AddAngularCommand', () => {
         // the api takes the logs of the app, its requests from the browser, and links its password reset mails to it
         expect(await FsUtilities.readFile(PathUtilities.resolve(contractPath, 'src', 'log-application.enum.ts')))
             .toContain('    ADMIN = \'admin\'\n    // mx add adds the apps above this line');
-        expect(await FsUtilities.readFile(PathUtilities.resolve(apiSource, 'cors-origins.ts')))
-            .toContain('CORS_ORIGINS: CorsOrigin[] = resolveCorsOrigins([environment.admin_base_url]);');
+        const corsOrigins: string = await FsUtilities.readFile(PathUtilities.resolve(apiSource, 'cors-origins.ts'));
+        expect(corsOrigins).toContain('CORS_ORIGINS: CorsOrigin[] = resolveCorsOrigins([environment.admin_base_url], DEV_SERVER_URLS);');
+        // the dev server of German, on its own port, only in development
+        expect(corsOrigins).toContain('DEV_SERVER_URLS: string[] = [\'http://localhost:14200\'];');
         expect(await FsUtilities.readFile(PathUtilities.resolve(apiSource, 'env.ts')))
             .toContain('confirmPasswordResetUrl: `${environment.admin_base_url}/${AppPage.CONFIRM_PASSWORD_RESET}`,\n    acceptInvitationUrl: `${environment.admin_base_url}/${AppPage.ACCEPT_INVITATION}`');
         // the app reads the contract of the api, built before each of its scripts that needs it, and in its image

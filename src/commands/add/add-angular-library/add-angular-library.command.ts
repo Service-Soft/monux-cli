@@ -132,6 +132,7 @@ export class AddAngularLibraryCommand extends BaseAddCommand<AddAngularLibraryCo
      * @returns The directory of the library.
      */
     private async createProject(config: AddAngularLibraryConfiguration): Promise<Path> {
+        await AngularUtilities.updateWorkspacePackages();
         LogUtilities.step('Creating the Angular workspace of the library');
         await AngularUtilities.runCommand(
             PathUtilities.resolve(LIBS_DIRECTORY_NAME),

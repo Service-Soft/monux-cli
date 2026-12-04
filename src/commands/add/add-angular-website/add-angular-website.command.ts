@@ -119,16 +119,19 @@ export class AddAngularWebsiteCommand extends BaseAddCommand<AddAngularWebsiteCo
     protected override async run(): Promise<void> {
         const config: AddAngularWebsiteConfiguration = await this.getConfig();
         const languages: AngularLanguage[] = LocalizationUtilities.resolveLanguages(config.languages);
+        LocalizationUtilities.validatePorts(config.port, languages.length);
         const root: Path = await this.createProject(config);
         await AngularUtilities.addLocalization(root);
 
         LogUtilities.step('Adding the pages, the navigation and what makes the website fast and findable');
         await this.cleanUp(root);
-        // languages.ts, which the seo, the server and the language switcher read
-        await TemplateUtilities.write('angular', root, {
-            name: config.name,
-            ...LocalizationUtilities.resolveTemplatePlaceholders(languages)
-        });
+        // languages.ts, which the seo, the server and the language switcher read, and scripts/start.mjs of several
+        await TemplateUtilities.write(
+            'angular',
+            root,
+            { name: config.name, ...LocalizationUtilities.resolveTemplatePlaceholders(languages) },
+            { multilingual: languages.length > 1 }
+        );
         await TemplateUtilities.write(
             'angular-website',
             root,
@@ -175,6 +178,7 @@ export class AddAngularWebsiteCommand extends BaseAddCommand<AddAngularWebsiteCo
     }
 
     private async createProject(config: AddAngularWebsiteConfiguration): Promise<Path> {
+        await AngularUtilities.updateWorkspacePackages();
         LogUtilities.step('Creating the Angular project');
         await AngularUtilities.runCommand(
             PathUtilities.resolve(APPS_DIRECTORY_NAME),

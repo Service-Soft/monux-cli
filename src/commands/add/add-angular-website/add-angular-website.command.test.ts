@@ -44,17 +44,20 @@ describe('AddAngularWebsiteCommand', () => {
         // each icon from its own file, which is CommonJS, so it loads with the pages that use it
         expect(await FsUtilities.readFile(PathUtilities.resolve(websitePath, 'angular.json'))).toContain('"@fortawesome/free-solid-svg-icons"');
         // the dev server serves one language below its subPath, like the build, so the links of the language switcher
-        // are the ones of production: "npm start" english, "npm run start:de" german on the next port. Each forwards
-        // the other language to the other, so the switcher works while both run
+        // are the ones of production: "npm start" runs english on the port of the website and german on that port plus
+        // 10000. Each forwards the other language to the other, so the switcher works while both run
         const angularJson: string = await FsUtilities.readFile(PathUtilities.resolve(websitePath, 'angular.json'));
         expect(angularJson).toContain('"baseHref": "/en/"');
         expect(angularJson).toContain('"baseHref": "/de/"');
         expect(angularJson).toContain('"buildTarget": "website:build:development-de"');
         expect(angularJson).toContain('"proxyConfig": "proxy.de.json"');
-        expect(await FsUtilities.readFile(PathUtilities.resolve(websitePath, 'package.json')))
-            .toContain('"start:de": "npm run prestart --if-present && ng serve --port 4201 --configuration development-de"');
+        const packageJson: string = await FsUtilities.readFile(PathUtilities.resolve(websitePath, 'package.json'));
+        expect(packageJson).toContain('"start": "node scripts/start.mjs"');
+        expect(packageJson).toContain('"start:en": "ng serve --port 4200 --configuration development"');
+        expect(packageJson).toContain('"start:de": "ng serve --port 14200 --configuration development-de"');
+        expect(await FsUtilities.exists(PathUtilities.resolve(websitePath, 'scripts', 'start.mjs'))).toBe(true);
         expect(JSON.parse(await FsUtilities.readFile(PathUtilities.resolve(websitePath, 'proxy.en.json'))))
-            .toEqual({ '^/de(/|\\?|$)': { target: 'http://localhost:4201', ws: true } });
+            .toEqual({ '^/de(/|\\?|$)': { target: 'http://localhost:14200', ws: true } });
         expect(JSON.parse(await FsUtilities.readFile(PathUtilities.resolve(websitePath, 'proxy.de.json'))))
             .toEqual({ '^/en(/|\\?|$)': { target: 'http://localhost:4200', ws: true } });
 

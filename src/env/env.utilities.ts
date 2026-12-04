@@ -213,10 +213,28 @@ export abstract class EnvUtilities {
             );
             return;
         }
-        // a server reads its values when it starts, so that no secret is compiled into its build or its image.
-        await FsUtilities.createFile(environmentTsPath, this.resolveRuntimeEnvironmentTs(variables));
+        // a server reads its values when it starts, so that no secret is compiled into its build or its image. A value
+        // the .env does not have yet is read all the same: the server then fails at its start naming it, where leaving
+        // it out failed its compile against a type that has it
+        const unset: EnvVariable[] = await this.findUnsetStaticVariables(variableKeys, variables, rootDir);
+        await FsUtilities.createFile(environmentTsPath, this.resolveRuntimeEnvironmentTs([...variables, ...unset]));
         await FsUtilities.rm(PathUtilities.resolve(projectPath, ENV_FILE_NAME));
         await FsUtilities.createFile(PathUtilities.resolve(projectPath, ENV_FILE_NAME), this.resolveDotEnv(variables));
+    }
+
+    private static async findUnsetStaticVariables(
+        variableKeys: EnvironmentVariableKey[],
+        variables: EnvVariable[],
+        rootDir: string
+    ): Promise<EnvVariable[]> {
+        const definitions: OmitStrict<EnvVariable, 'value'>[] = await this.getVariableDefinitions(
+            PathUtilities.resolve(rootDir, GLOBAL_ENVIRONMENT_MODEL_FILE_NAME),
+            // eslint-disable-next-line sonar/no-duplicate-string
+            'StaticGlobalEnvironment = {'
+        );
+        return definitions
+            .filter(d => variableKeys.includes(d.key) && !variables.some(v => v.key === d.key))
+            .map(d => ({ ...d, value: undefined }));
     }
 
     private static resolveRuntimeEnvironmentTs(variables: EnvVariable[]): string[] {
@@ -334,7 +352,6 @@ export abstract class EnvUtilities {
 
         const staticVariableDefinitions: OmitStrict<EnvVariable, 'value'>[] = await this.getVariableDefinitions(
             PathUtilities.resolve(rootDir, GLOBAL_ENVIRONMENT_MODEL_FILE_NAME),
-            // eslint-disable-next-line sonar/no-duplicate-string
             'StaticGlobalEnvironment = {'
         );
         const calculatedVariableDefinitions: OmitStrict<EnvVariable, 'value'>[] = await this.getVariableDefinitions(
@@ -456,6 +473,13 @@ export abstract class EnvUtilities {
                 continue;
             }
             res.push({ key: key as EnvironmentVariableKey, value: v, type: def.type, required: def.required });
+        }
+        // an optional variable without a line is one without a value, as with an empty line: the model says it may be
+        // missing, so only a required one fails
+        for (const def of staticVariableDefinitions.filter(d => !d.required && variableKeys?.includes(d.key) === true)) {
+            if (!res.some(v => v.key === def.key)) {
+                res.push({ key: def.key, value: undefined, type: def.type, required: def.required });
+            }
         }
         const foundVariableKeys: EnvironmentVariableKey[] = res.map(v => v.key);
         const missingVariable: EnvironmentVariableKey | undefined = variableKeys?.find(k => !foundVariableKeys.includes(k));
@@ -676,6 +700,11 @@ export abstract class EnvUtilities {
         const res: OmitStrict<EnvVariable, 'value'>[] = [];
         const contentLines: FileLine[] = FsUtilities.getFileLines(lines, firstLine.index + 1, lastLine.index - 1);
         for (const l of contentLines) {
+            const trimmed: string = l.content.trim();
+            // a comment documents the variable below it, and an empty line separates groups of them
+            if (trimmed === '' || trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) {
+                continue;
+            }
             if (l.content.includes('?')) {
                 const [key, ...type] = l.content.split('?: ');
                 res.push({
@@ -799,14 +828,21 @@ export abstract class EnvUtilities {
             >
         > = await TsUtilities.getObjectStartingWith(environmentModelFilePath, '> = {');
 
-        definition.result[variable.key] = variable.value;
-
-        const stringifiedObject: string = ` ${JsonUtilities.stringifyAsTs(definition.result)};`;
+        const calculation: string = `${variable.key}: ${JsonUtilities.stringifyAsTs(variable.value, 4)}`;
         // the calculations of Monux have a case for stage. The DockerComposeFileName of a workspace without stage has no
         // stage.docker-compose.yaml, so that case would not compile there, and it reads variables the workspace lacks
-        const calculations: string = await WorkspaceUtilities.hasStage()
-            ? stringifiedObject
-            : stringifiedObject.replaceAll(STAGE_CALCULATION_CASE, '');
+        const entry: string = await WorkspaceUtilities.hasStage()
+            ? calculation
+            : calculation.replaceAll(STAGE_CALCULATION_CASE, '');
+
+        // only the new entry is written: the calculations already there are the developer's, comments included, which a
+        // round trip through the parsed object would lose
+        const isEmpty: boolean = Object.keys(definition.result).length === 0;
+        const lastNewLine: number = definition.contentString.lastIndexOf('\n');
+        const entries: string = definition.contentString.slice(0, lastNewLine).trimEnd();
+        const calculations: string = isEmpty
+            ? ` {\n    ${entry}\n};`
+            : `${entries}${entries.endsWith(',') ? '' : ','}\n    ${entry}${definition.contentString.slice(lastNewLine)}`;
 
         await FsUtilities.replaceInFile(
             environmentModelFilePath,

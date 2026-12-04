@@ -10,6 +10,16 @@ import { AngularUtilities } from './angular.utilities';
 const LANGUAGE_REGEX: RegExp = /^[a-z]{2}(-[A-Z]{2})?$/;
 
 /**
+ * What the port of the dev server of a language adds to the one before it: 4200, 14200, 24200.
+ */
+const LANGUAGE_PORT_OFFSET: number = 10_000;
+
+/**
+ * The highest port there is.
+ */
+const MAX_PORT: number = 65_535;
+
+/**
  * The languages of the Angular projects Monux generates, the website and the app alike: Angular's i18n with a build of
  * every language, below its code, or at the root with one. The texts of the project and of the @service-soft libraries
  * are marked with $localize and i18n, and "npm run i18n" collects them into a translation of every other language.
@@ -46,6 +56,47 @@ export abstract class LocalizationUtilities {
         }
         const invalid: string | undefined = languages.find(language => !LANGUAGE_REGEX.test(language));
         return invalid == undefined ? true : `"${invalid}" is no code of a language like "en" or "de-AT"`;
+    }
+
+    /**
+     * Validates that the dev server of every language of a project has a port: the one of the project plus 10000 for
+     * each language before it.
+     * @param port - The port of the project, the one of its first language.
+     * @param languageCount - How many languages the project has.
+     * @throws When the port of the last language is above the highest port.
+     */
+    static validatePorts(port: number, languageCount: number): void {
+        const lastPort: number = port + ((languageCount - 1) * LANGUAGE_PORT_OFFSET);
+        if (lastPort > MAX_PORT) {
+            throw new Error(
+                `The dev server of each language runs on the port of the project plus ${LANGUAGE_PORT_OFFSET} for each language `
+                + `before it, which for ${languageCount} languages on ${port} is ${lastPort}. The port needs to be at most `
+                + `${MAX_PORT - ((languageCount - 1) * LANGUAGE_PORT_OFFSET)}, or the project needs fewer languages`
+            );
+        }
+    }
+
+    /**
+     * Resolves the port of the dev server of a language: the one of the project plus 10000 for each language before it.
+     * @param port - The port of the project, the one of its first language.
+     * @param index - The position of the language, 0 for the first.
+     * @returns The port, like 14200 for the second language of a project on 4200.
+     */
+    static resolveDevPort(port: number, index: number): number {
+        return port + (index * LANGUAGE_PORT_OFFSET);
+    }
+
+    /**
+     * Resolves the urls of the dev servers of the languages after the first, which run on ports of their own, so that
+     * the api of the project takes their requests in development.
+     * @param port - The port of the project, the one of its first language.
+     * @param languageCount - How many languages the project has.
+     * @returns The urls, like "http://localhost:14200", none with a single language.
+     */
+    static resolveFurtherDevServerUrls(port: number, languageCount: number): string[] {
+        return Array.from({ length: languageCount - 1 }, (_, index) => {
+            return `http://localhost:${this.resolveDevPort(port, index + 1)}`;
+        });
     }
 
     /**
@@ -96,13 +147,18 @@ export abstract class LocalizationUtilities {
         const locales: [string, AngularJsonLocale][] = translated.map(l => {
             return [l.code, { translation: this.resolveTranslationPath(l), subPath: l.subPath }];
         });
-        // the dev server builds one language: "npm start" the first, on the port of the project, "npm run start:<code>"
-        // each other one, on the ports after it. Below its subPath, like the build, so the links of the language
-        // switcher and of the pages are the ones of production. Each forwards the paths of the other languages to
-        // their dev servers, so the switcher works while they all run
+        // the dev server builds one language: the first on the port of the project, each other one on that port plus
+        // 10000 for each language before it, so a port tells which project and language it is, like 14200 the second
+        // language of the project on 4200. Below its subPath, like the build, so the links of the language switcher
+        // and of the pages are the ones of production. Each forwards the paths of the other languages to their dev
+        // servers, so the switcher works while they all run, which "npm start" does, see scripts/start.mjs
         const devConfigurations: [string, AngularLanguage, number][] = [
             ['development', source, port],
-            ...translated.map((l, index): [string, AngularLanguage, number] => [`development-${l.code}`, l, port + index + 1])
+            ...translated.map((l, index): [string, AngularLanguage, number] => [
+                `development-${l.code}`,
+                l,
+                this.resolveDevPort(port, index + 1)
+            ])
         ];
         if (translated.length) {
             for (const [, language] of devConfigurations) {
@@ -162,10 +218,16 @@ export abstract class LocalizationUtilities {
                 // the texts marked for translation, into the translation of every other language, see
                 // scripts/translations.mjs
                 i18n: 'ng extract-i18n --output-path src/locale && node scripts/translations.mjs',
-                ...Object.fromEntries(devConfigurations.slice(1).map(([configuration, l, languagePort]) => [
-                    `start:${l.code}`,
-                    `npm run prestart --if-present && ng serve --port ${languagePort} --configuration ${configuration}`
-                ]))
+                // the dev server of every language at once. npm runs the prestart of the project once before
+                ...translated.length
+                    ? {
+                        start: 'node scripts/start.mjs',
+                        ...Object.fromEntries(devConfigurations.map(([configuration, l, languagePort]) => [
+                            `start:${l.code}`,
+                            `ng serve --port ${languagePort} --configuration ${configuration}`
+                        ]))
+                    }
+                    : {}
             }
         });
     }

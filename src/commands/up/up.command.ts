@@ -1,4 +1,5 @@
 import { CLI_BASE_COMMAND, DEV_DOCKER_COMPOSE_FILE_NAME, ENV_FILE_NAME, ENV_PUBLIC_FILE_NAME } from '../../constants';
+import { DbUtilities } from '../../db';
 import { DockerComposeFileName, DockerUtilities, FullyParsedDockerService } from '../../docker';
 import { CPUtilities, InquirerUtilities, LogUtilities, ProcessUtilities, PathUtilities } from '../../encapsulation';
 import { WorkspaceUtilities } from '../../workspace';
@@ -25,6 +26,8 @@ export class UpCommand extends BaseCommand<UpConfiguration> {
             .join(' ');
         const compose: string = `docker compose -f ${dockerFile} -p ${input.projectName} ${envFiles}`;
         await this.pullImages(compose);
+        // a database added to a service that started before is created first, as the projects using it need it
+        await DbUtilities.createDatabases(compose, input.rootDir);
         await CPUtilities.exec(`${compose} up --build -d`);
     }
 

@@ -1,7 +1,7 @@
 # Databases
 
 A database is a service of the Docker Compose files, Postgres or MariaDB, that one or more projects of the workspace
-share. Each project has a database and a user of its own in it, which the service creates when it first starts, with
+share. Each project has a database and a user of its own in it, which `mx up` creates before the projects start, with
 the credentials from `.env`. [Valkey](#using-valkey), a store of keys and values, is a database service as well, which
 the projects share without a database of their own.
 
@@ -52,10 +52,11 @@ several projects share needs one of each per project, so every database is descr
 To give a project that `mx add` did not generate a database in an existing service, add its values to
 `global-environment.model.ts` and `.env`, then add a file like the one above, and run `mx prepare`.
 
-> [!WARNING]
-> The service runs the scripts in `init/` only when its volume is empty, on its first start. A database added to a
-> service that has started before needs the volume removed, which deletes every database in it, or the database
-> created by hand.
+> [!NOTE]
+> The service runs the scripts in `init/` itself only when its volume is empty, on its first start. `mx up` runs them
+> in every database service on every start as well, before the projects start, so a database added to a service that
+> started before is created too. Each creates only the database and the user that are missing: a password changed in
+> `.env` afterwards is not changed in the database.
 
 ## Using Valkey
 

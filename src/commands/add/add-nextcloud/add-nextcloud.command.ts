@@ -239,11 +239,13 @@ export class AddNextcloudCommand extends BaseAddCommand<AddNextcloudConfiguratio
     private resolveHostEnvironment(config: AddNextcloudConfiguration, fileName: DockerComposeFileName): ComposeServiceEnvironment {
         switch (fileName) {
             // Nextcloud takes its trusted domains when it installs, in the environment it first starts in. Dev and local
-            // run on the same machine, with the same volume, so both trust the hosts of both
+            // run on the same machine, with the same volume, so both trust the hosts of both. And the name of the service,
+            // which the containers of local, like a zibri api, reach it by: localhost and its sub domain of localhost
+            // lead to the container itself there
             case DEV_DOCKER_COMPOSE_FILE_NAME:
             case LOCAL_DOCKER_COMPOSE_FILE_NAME: {
                 const hosts: string[] = DockerTraefikUtilities.resolveHosts(config.name, LOCAL_DOCKER_COMPOSE_FILE_NAME, config.subDomain);
-                const trustedDomains: string = [...new Set(['localhost', ...hosts])].join(' ');
+                const trustedDomains: string = [...new Set(['localhost', ...hosts, config.name])].join(' ');
                 return fileName === DEV_DOCKER_COMPOSE_FILE_NAME
                     ? [{ key: 'NEXTCLOUD_TRUSTED_DOMAINS', value: trustedDomains }]
                     : [
