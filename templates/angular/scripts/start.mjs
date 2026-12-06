@@ -34,6 +34,8 @@ function startDevServer(code) {
     const server = spawn('npm', ['run', '--silent', `${PREFIX}${code}`], {
         cwd: root,
         shell: process.platform === 'win32',
+        // a process group of its own, so the dev server can be stopped with what npm started for it, see stopDevServer
+        detached: process.platform !== 'win32',
         env: { ...process.env, FORCE_COLOR: '1' }
     });
     for (const [input, output] of [[server.stdout, process.stdout], [server.stderr, process.stderr]]) {
@@ -46,6 +48,24 @@ const servers = (requested.length ? requested : available).map(code => startDevS
 let stopping = false;
 
 /**
+ * Stops a dev server together with every process npm started for it.
+ * @param server - The process of the dev server.
+ */
+function stopDevServer(server) {
+    if (process.platform === 'win32') {
+        server.kill();
+        return;
+    }
+    // stopping npm alone can leave the dev server running, depending on the shell npm runs it with
+    try {
+        process.kill(-server.pid);
+    }
+    catch {
+        // every process of the group has stopped already
+    }
+}
+
+/**
  * Stops every dev server once the first one stopped, and exits with the first exit code that is not 0.
  * @param exitCode - The exit code of the dev server that stopped, null when it was stopped.
  */
@@ -56,11 +76,15 @@ function stopAll(exitCode) {
     }
     stopping = true;
     for (const server of servers) {
-        server.kill();
+        stopDevServer(server);
     }
 }
 
 for (const server of servers) {
     server.on('exit', stopAll);
+}
+// in process groups of their own, the dev servers do not get the Ctrl+C of the terminal
+for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, () => stopAll(null));
 }
 {{/multilingual}}

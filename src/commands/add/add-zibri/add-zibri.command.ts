@@ -384,6 +384,7 @@ export class AddZibriCommand extends BaseAddCommand<AddZibriConfiguration> {
             providersPath,
             '    defineProvider({\n        token: ZIBRI_DI_TOKENS.CONFIRM_PASSWORD_RESET_URL,',
             [
+                // eslint-disable-next-line sonar/no-duplicate-string
                 '    defineProvider({',
                 '        // the invitations of the admin app, see the invitations docs. A link opens the page of the app that',
                 '        // accepts it, see env.ts, and works for a week. Following one later mails a new one',

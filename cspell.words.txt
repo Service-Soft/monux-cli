@@ -68,3 +68,6 @@ prebundled
 prebundle
 prebundles
 prebundling
+uroot
+bootup
+mainthread

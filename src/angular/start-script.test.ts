@@ -35,9 +35,10 @@ describe('start.mjs of the angular template', () => {
 
     test('starts the dev server of every language, or the ones given, each line named by its language', async () => {
         await writeTemplate(['en', 'de']);
+        // they keep serving for a while, as the first one to stop stops the others
         await createPackageJson({
-            'start:en': 'node -e "console.log(\'serving en\')"',
-            'start:de': 'node -e "console.log(\'serving de\')"'
+            'start:en': 'node -e "console.log(\'serving en\'); setTimeout(() => {}, 2000)"',
+            'start:de': 'node -e "console.log(\'serving de\'); setTimeout(() => {}, 2000)"'
         });
 
         const output: string = await CPUtilities.resolveOutput(`node ${startScriptPath}`);
@@ -52,8 +53,9 @@ describe('start.mjs of the angular template', () => {
         await writeTemplate(['en', 'de']);
         await createPackageJson({
             'start:en': 'node -e "process.exit(3)"',
-            // a dev server that would run until it is stopped
-            'start:de': 'node -e "setInterval(() => {}, 1000)"'
+            // a dev server that would run until it is stopped, behind a shell that does not hand over to it,
+            // so stopping npm alone leaves it running
+            'start:de': 'node -e "setInterval(() => {}, 1000)"; true'
         });
 
         await expect(CPUtilities.resolveOutput(`node ${startScriptPath}`, MAX_GEN_CODE_TIME / 2))
