@@ -1,15 +1,15 @@
-import { notLoggedInGuard } from '@service-soft/ngx-auth/auth';
+import { Routes } from '@angular/router';
 import { provideAcceptInvitationConfig } from '@service-soft/ngx-auth/accept-invitation';
+import { notLoggedInGuard } from '@service-soft/ngx-auth/auth';
 import { provideConfirmPasswordResetConfig } from '@service-soft/ngx-auth/confirm-password-reset';
 import { provideLoginConfig } from '@service-soft/ngx-auth/login';
 import { AppPage, PASSWORD_MIN_LENGTH } from '{{=contractPackage}}';
 
+import { AuthLayoutComponent } from './components/auth-layout/auth-layout.component';
 import { AppRoute } from './navigation';
 
-// the pages of logging in, of resetting a password and of accepting an invitation, with their configs. A file of its
-// own that app.routes.ts loads when one of them opens, so the code of the pages stays out of what every other page
-// downloads first
-export const authRoutes: AppRoute[] = [
+// the pages of logging in, of resetting a password and of accepting an invitation, with their configs
+const authPages: AppRoute[] = [
     {
         path: 'login',
         title: $localize`:@@login.title:Log in | {{=title}}`,
@@ -40,3 +40,8 @@ export const authRoutes: AppRoute[] = [
         loadComponent: async () => (await import('@service-soft/ngx-auth/accept-invitation')).AcceptInvitationComponent
     }
 ];
+
+// the pages in the layout they share, as those of ngx-auth leave the width of the page and the space around it to the
+// app. A file of its own that app.routes.ts loads when one of them opens, so the code of the pages stays out of what
+// every other page downloads first
+export const authRoutes: Routes = [{ path: '', component: AuthLayoutComponent, children: authPages }];

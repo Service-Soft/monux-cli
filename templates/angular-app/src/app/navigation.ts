@@ -4,6 +4,7 @@ import { AuthRouteData, loggedInGuard, permissionGuard } from '@service-soft/ngx
 import { LanguageSwitcherComponent } from '@service-soft/ngx-navigation/language-switcher';
 {{/multilingual}}
 import { NavbarRow, NavRoute, NavRouteData, provideNavigationConfig } from '@service-soft/ngx-navigation/navigation';
+import { ThemeSwitcherComponent } from '@service-soft/ui/theme-switcher';
 import { CurrentUserProfile } from 'zibri-contract';
 import { Permission, Permissions, PlatformPermission, PlatformPermissions } from '{{=contractPackage}}';
 
@@ -92,6 +93,8 @@ export const navbarRows: NavbarRow[] = [
             // the page in the other languages
             { type: 'custom', component: LanguageSwitcherComponent, inputs: { languages }, position: 'end' },
 {{/multilingual}}
+            // light, dark or the mode of the operating system, which index.html applies before the app shows
+            { type: 'custom', component: ThemeSwitcherComponent, position: 'end' },
             { type: 'custom', component: TenantSwitcherComponent, position: 'end', condition: hasTenantChoice },
             {
                 type: 'link',

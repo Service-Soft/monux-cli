@@ -1,6 +1,5 @@
 import { Routes } from '@angular/router';
 import { NavigationUtilities } from '@service-soft/ngx-navigation/navigation';
-import { NotFoundComponent } from '@service-soft/ngx-navigation/not-found';
 
 import { navbarRows } from './navigation';
 
@@ -14,7 +13,12 @@ export const routes: Routes = [
         routes: [
             // logging in and resetting a password
             { path: '', loadChildren: async () => (await import('./auth.routes')).authRoutes },
-            { path: '**', title: $localize`:@@notFound.title:Page not found | {{=title}}`, component: NotFoundComponent }
+            // loaded only for an unknown url, rather than with every page
+            {
+                path: '**',
+                title: $localize`:@@notFound.title:Page not found | {{=title}}`,
+                loadComponent: async () => (await import('@service-soft/ngx-navigation/not-found')).NotFoundComponent
+            }
         ]
     })
 ];

@@ -1,11 +1,11 @@
-import { UserData, UserMembershipData, UserRowData } from '{{=contractPackage}}';
+import { UserModel, UserMembershipModel, UserRowModel } from '{{=contractPackage}}';
 import { BaseUserEntity, ChangeSet, ChangeSetEntity, Entity, IntersectionClass, OmitClass, OmitStrict, PartialClass, PasswordCredentialsCreateData, PickClass, Property } from 'zibri';
 
 // 'shared' because one user can be member in multiple tenants. Its roles are the names of roles.
 // Its changes are recorded, so the admin app shows who changed what, and can undo it. What the apps read of it is the
-// UserData of the contract library
+// UserModel of the contract library
 @Entity({ tenant: 'shared' })
-export class User extends BaseUserEntity(ChangeSetEntity) implements UserData {
+export class User extends BaseUserEntity(ChangeSetEntity) implements UserModel {
     @Property.string()
     name!: string;
 }
@@ -22,7 +22,7 @@ export class UserUpdateDto extends PartialClass(OmitClass(User, ['id', 'roles', 
 export type UserCreateData = OmitStrict<User, 'id' | 'changeSets'>;
 
 // the membership of a user in a tenant, as a row of the users shows it
-export class UserMembershipRow implements UserMembershipData {
+export class UserMembershipRow implements UserMembershipModel {
     @Property.string({ format: 'uuid' })
     tenantId!: string;
 
@@ -36,9 +36,9 @@ export class UserMembershipRow implements UserMembershipData {
     deactivatedAt?: Date | null;
 }
 
-// a user as GET /users answers them, see the UserRowData of the contract library. A User can't have a relation to the
+// a user as GET /users answers them, see the UserRowModel of the contract library. A User can't have a relation to the
 // memberships, which belong to a tenant, so the UserController puts the rows together
-export class UserRow extends OmitClass(User, ['roles', 'changeSets']) implements UserRowData {
+export class UserRow extends OmitClass(User, ['roles', 'changeSets']) implements UserRowModel {
     // to a caller who may read every user
     @Property.array({ items: { type: 'string' }, required: false })
     roles?: string[];

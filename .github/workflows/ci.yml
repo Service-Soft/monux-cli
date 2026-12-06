@@ -14,8 +14,14 @@ jobs:
             - run: npm ci
             - run: npm run build
             - run: npm run lint
-    test:
+    test-shard:
+        name: test (${{ matrix.shard }})
         runs-on: ubuntu-latest
+        # the suites split over runners of their own, as the services they start use the same ports
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2, 3, 4]
         steps:
             - uses: docker/setup-compose-action@v1
             - uses: actions/checkout@v4
@@ -30,4 +36,12 @@ jobs:
             # the browser lighthouse and the privacy check of the generated websites run in
             - run: npx playwright-core install --with-deps chromium
             - run: npm run build
-            - run: npm run test
+            - run: npm run test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+    # the check the branch protection requires, which the shards report under names of their own: green only when every
+    # shard is, and red rather than skipped when one fails
+    test:
+        needs: test-shard
+        if: always()
+        runs-on: ubuntu-latest
+        steps:
+            - run: test "${{ needs.test-shard.result }}" = success

@@ -1,4 +1,4 @@
-import { ApiRoute, InvitationRequestData } from '{{=contractPackage}}';
+import { ApiRoute, InvitationRequestModel } from '{{=contractPackage}}';
 import { $ts, Auth, Body, Controller, CurrentUser, Delete, ForbiddenError, Get, HttpStatus, inject, InvitationCreateOn, InvitationServiceInterface, PaginationResult, Param, Post, Property, Response, TenantServiceInterface, ZIBRI_DI_TOKENS } from 'zibri';
 
 import { Invitation, Permissions, PlatformPermissions, User } from '../models';
@@ -8,7 +8,7 @@ import { findTenantNames } from '../services/tenant-names.function';
 /**
  * Who is invited, with which roles, and when their account is created.
  */
-export class InvitationRequest implements InvitationRequestData {
+export class InvitationRequest implements InvitationRequestModel {
     @Property.string({ format: 'email' })
     email!: string;
 

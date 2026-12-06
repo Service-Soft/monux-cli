@@ -8,7 +8,7 @@ import { InputBooleanComponent } from '@service-soft/ui/input-boolean';
 import { InputChipsComponent } from '@service-soft/ui/input-chips';
 import { InputSelectComponent } from '@service-soft/ui/input-select';
 import { InputStringComponent } from '@service-soft/ui/input-string';
-import { InvitationRequestData } from '{{=contractPackage}}';
+import { InvitationRequestModel } from '{{=contractPackage}}';
 
 import { InvitationService } from '../../services/invitation.service';
 import { RoleService } from '../../services/role.service';
@@ -54,9 +54,9 @@ export class InvitationDialogComponent {
     protected readonly roles: WritableSignal<string[]> = signal([]);
 
     // both are valid: an account once the invited person agreed, or one administrators manage before they answer
-    protected readonly createOn: WritableSignal<InvitationRequestData['createOn'] | undefined> = signal('accept');
+    protected readonly createOn: WritableSignal<InvitationRequestModel['createOn'] | undefined> = signal('accept');
 
-    protected readonly createOnOptions: InputOption<InvitationRequestData['createOn']>[] = [
+    protected readonly createOnOptions: InputOption<InvitationRequestModel['createOn']>[] = [
         { label: $localize`:@@invitationDialog.createOnAccept:When the invitation is accepted`, value: 'accept' },
         { label: $localize`:@@invitationDialog.createOnInvite:Right away`, value: 'invite' }
     ];

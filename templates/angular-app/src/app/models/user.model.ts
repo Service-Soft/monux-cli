@@ -1,10 +1,14 @@
+import { ChangeSetsFieldData } from '@service-soft/ngx-change-sets/entity-field';
 import { Property } from '@service-soft/ngx-entity/entity';
-import { PASSWORD_MIN_LENGTH, UserMembershipData, UserRowData } from '{{=contractPackage}}';
+import { ApiRoute, PASSWORD_MIN_LENGTH, UserMembershipModel, UserRowModel } from '{{=contractPackage}}';
+import { ChangeSet } from 'zibri-contract';
+
+import { environment } from '../../environment/environment';
 
 /**
  * The membership of a user in a tenant, as their row shows it.
  */
-export class UserMembership implements UserMembershipData {
+export class UserMembership implements UserMembershipModel {
     @Property.string({ displayName: $localize`:@@userMembership.tenantId:Tenant id`, format: 'uuid', display: false })
     tenantId!: string;
 
@@ -19,11 +23,11 @@ export class UserMembership implements UserMembershipData {
 }
 
 /**
- * A user of the api, as the admin app shows and edits them. Its properties are the ones of the UserRowData the api
+ * A user of the api, as the admin app shows and edits them. Its properties are the ones of the UserRowModel the api
  * answers with, see the contract library: to an administrator of a tenant without their own roles, and with only the
  * membership in that tenant.
  */
-export class User implements UserRowData {
+export class User implements UserRowModel {
     @Property.string({ displayName: $localize`:@@user.id:Id`, format: 'uuid', omitForCreate: true, readonly: true, display: false })
     id!: string;
 
@@ -56,4 +60,14 @@ export class User implements UserRowData {
 
     @Property.date({ displayName: $localize`:@@user.deactivatedAt:Deactivated`, required: false, omitForCreate: true, readonly: true })
     deactivatedAt?: Date | null;
+
+    // what was changed when and by whom, which can be undone, on the last tab of the form. The api answers it with a
+    // user it reads by their id, to an administrator of the application, and undoes it at the routes of this url
+    @Property.custom({
+        displayName: $localize`:@@user.changeSets:Changes`,
+        component: async () => (await import('@service-soft/ngx-change-sets/entity-field')).ChangeSetsFieldComponent,
+        data: { changeSetsApiBaseUrl: `${environment.{{=apiPrefix}}_base_url}/${ApiRoute.USERS}` } satisfies ChangeSetsFieldData,
+        position: { tab: 'last', tabName: $localize`:@@user.historyTab:History` }
+    })
+    changeSets?: ChangeSet[];
 }

@@ -10,7 +10,7 @@ import { TemplateUtilities } from '../../templates';
 import { TsConfigUtilities } from '../../tsconfig';
 import { WorkspaceConfig, WorkspaceUtilities } from '../../workspace';
 import { BaseCommand } from '../base-command.model';
-import { initConfigQuestions, InitConfiguration } from './init-configuration.model';
+import { InitAnswers, initConfigQuestions, InitConfiguration, stageRootDomainQuestion } from './init-configuration.model';
 
 /**
  * Initializes a new Monux monorepo.
@@ -30,10 +30,10 @@ export class InitCommand extends BaseCommand<InitConfiguration> {
             WorkspaceUtilities.createConfig(),
             TsConfigUtilities.createBaseTsConfig(),
             EslintUtilities.setupRootEslint(),
-            DockerUtilities.createComposeFiles(config.email),
+            DockerUtilities.createComposeFiles(config.email, config.stageRootDomain != undefined),
             FsUtilities.mkdir(PathUtilities.resolve(APPS_DIRECTORY_NAME)),
             FsUtilities.mkdir(PathUtilities.resolve(LIBS_DIRECTORY_NAME)),
-            this.createGitIgnore(),
+            this.createGitIgnore(config.stageRootDomain != undefined),
             TemplateUtilities.write('workspace', PathUtilities.resolve('.'), {}),
             this.addNpmWorkspaces()
         ]);
@@ -61,8 +61,11 @@ export class InitCommand extends BaseCommand<InitConfiguration> {
     }
 
     protected override async resolveInput(): Promise<InitConfiguration> {
-        const config: InitConfiguration = await InquirerUtilities.prompt(initConfigQuestions);
-        return config;
+        const { hasStage, ...answers }: InitAnswers = await InquirerUtilities.prompt(initConfigQuestions);
+        const stageRootDomain: string | undefined = hasStage
+            ? (await InquirerUtilities.prompt(stageRootDomainQuestion)).stageRootDomain
+            : undefined;
+        return { ...answers, stageRootDomain };
     }
 
     protected override async validate(args: string[]): Promise<void> {
@@ -77,13 +80,13 @@ export class InitCommand extends BaseCommand<InitConfiguration> {
         await NpmUtilities.updateRootPackageJson({ workspaces: [`${APPS_DIRECTORY_NAME}/*`, `${LIBS_DIRECTORY_NAME}/*`] });
     }
 
-    private async createGitIgnore(): Promise<void> {
+    private async createGitIgnore(hasStage: boolean): Promise<void> {
         await FsUtilities.createFile(PathUtilities.resolve(GIT_IGNORE_FILE_NAME), [
             '# See http://help.github.com/ignore-files/ for more about ignoring files.',
             ENV_FILE_NAME,
             ENVIRONMENT_TS_FILE_NAME,
             // the credentials of basic auth on stage, which mx prepare writes from the .env
-            TRAEFIK_BASIC_AUTH_FILE_NAME,
+            ...hasStage ? [TRAEFIK_BASIC_AUTH_FILE_NAME] : [],
             '**/init/**.sql',
             '# compiled output',
             'dist',

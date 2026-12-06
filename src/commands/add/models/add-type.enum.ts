@@ -10,5 +10,6 @@ export enum AddType {
     NEST = 'nest',
     ZIBRI = 'zibri',
     TS_LIBRARY = 'ts-library',
-    WORDPRESS = 'wordpress'
+    WORDPRESS = 'wordpress',
+    NEXTCLOUD = 'nextcloud'
 }

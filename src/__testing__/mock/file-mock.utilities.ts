@@ -254,7 +254,8 @@ export abstract class FileMockUtilities {
     }
 
     private static async createGlobalEnvModel(): Promise<void> {
-        await EnvUtilities['createGlobalEnvironmentModel']();
+        // the files mocked by default are the ones of a workspace with stage
+        await EnvUtilities['createGlobalEnvironmentModel'](true);
     }
 
     private static async createEnv(mockConstants: MockConstants): Promise<void> {

@@ -1,4 +1,4 @@
-import { Component, computed, inject, resource, ResourceRef, signal, Signal, viewChild, WritableSignal } from '@angular/core';
+import { Component, computed, inject, Injector, resource, ResourceRef, signal, Signal, viewChild, WritableSignal } from '@angular/core';
 import { EntityTableColumnInput, EntityTableComponent } from '@service-soft/ngx-entity/table';
 import { ButtonComponent } from '@service-soft/ui/button';
 import { ConfirmDialogComponent, ConfirmDialogData, DialogService } from '@service-soft/ui/dialog';
@@ -30,6 +30,8 @@ export class UsersComponent {
     private readonly dialogService: DialogService = inject(DialogService);
 
     private readonly tenantService: TenantService = inject(TenantService);
+
+    private readonly injector: Injector = inject(Injector);
 
     private readonly usersTable: Signal<EntityTableComponent<User, typeof USER_FILTER>> = viewChild.required('usersTable');
 
@@ -173,6 +175,22 @@ export class UsersComponent {
      */
     protected resolveResendLabel(invitation: Invitation): string {
         return $localize`:@@users.resendLabel:Send again to ${invitation.email}:email:`;
+    }
+
+    /**
+     * Edits the account of a user in a dialog, with its history. The user is loaded by their id first, as the rows of
+     * the list come without their change sets.
+     * @param user - The row of the user.
+     */
+    protected async edit(user: User): Promise<void> {
+        // loaded when it is first used, like the dialogs of the table
+        const [{ EntityDialogService }, loaded] = await Promise.all([
+            import('@service-soft/ngx-entity/dialog'),
+            this.userService.resolveById(user.id)
+        ]);
+        if (await this.injector.get(EntityDialogService).edit(this.userService, loaded) != undefined) {
+            this.usersTable().reload();
+        }
     }
 
     /**

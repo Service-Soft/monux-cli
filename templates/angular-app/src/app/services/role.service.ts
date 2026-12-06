@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
-import { ApiRoute, RoleData } from '{{=contractPackage}}';
+import { ApiRoute, RoleModel } from '{{=contractPackage}}';
 import { firstValueFrom } from 'rxjs';
 
 import { environment } from '../../environment/environment';
@@ -19,8 +19,8 @@ export class RoleService {
      * @param level - Whether the roles are held through a membership or by the user themselves.
      * @returns The roles, by name.
      */
-    async resolveRoles(level: RoleData['level']): Promise<RoleData[]> {
-        const roles: RoleData[] = await firstValueFrom(this.http.get<RoleData[]>(this.baseUrl));
+    async resolveRoles(level: RoleModel['level']): Promise<RoleModel[]> {
+        const roles: RoleModel[] = await firstValueFrom(this.http.get<RoleModel[]>(this.baseUrl));
         return roles.filter(role => role.level === level).sort((a, b) => a.name.localeCompare(b.name));
     }
 }

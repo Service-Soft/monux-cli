@@ -1,5 +1,5 @@
 import { AngularJson, AngularLanguage, AngularUtilities, LocalizationUtilities } from '../../../angular';
-import { ANGULAR_JSON_FILE_NAME, APPS_DIRECTORY_NAME, DOCKER_FILE_NAME, ENVIRONMENT_MODEL_TS_FILE_NAME } from '../../../constants';
+import { ANGULAR_JSON_FILE_NAME, APPS_DIRECTORY_NAME, DOCKER_FILE_NAME, ENVIRONMENT_MODEL_TS_FILE_NAME, FONT_AWESOME_ICON_PACKAGES } from '../../../constants';
 import { DockerUtilities } from '../../../docker';
 import { FsUtilities, JsonUtilities, LogUtilities, Path, PathUtilities, QuestionsFor } from '../../../encapsulation';
 import { DefaultEnvKeys, EnvUtilities } from '../../../env';
@@ -55,10 +55,11 @@ type WebManifest = {
 };
 
 // how much the app downloads before its first page shows, raw. Angular and its router are about 370kB of it, the
-// login, the navigation, the offline status bar and the error handling the rest. The build fails beyond, so that a
-// heavy dependency added to the first load does not go unnoticed
-const INITIAL_BUDGET_WARNING: string = '600kB';
-const INITIAL_BUDGET_ERROR: string = '800kB';
+// login, the navigation, the offline status bar and the error handling the rest, about 620kB as generated. An app is
+// opened again and again from its service worker, so it has room to grow before the first load matters. The build
+// fails beyond the error, so that a heavy dependency added to the first load does not go unnoticed
+const INITIAL_BUDGET_WARNING: string = '1MB';
+const INITIAL_BUDGET_ERROR: string = '1.5MB';
 
 // how the env.ts of the api names the pages of an app its mails link to, see templates/zibri
 const LINKED_PAGES: string[] = ['/${AppPage.CONFIRM_PASSWORD_RESET}', '/${AppPage.ACCEPT_INVITATION}'];
@@ -106,6 +107,7 @@ export class AddAngularCommand extends BaseAddCommand<AddAngularConfiguration> {
         }
         const config: AddAngularConfiguration = await this.getConfig();
         const languages: AngularLanguage[] = LocalizationUtilities.resolveLanguages(config.languages);
+        LocalizationUtilities.validatePorts(config.port, languages.length);
         const root: Path = await this.createProject(config);
         await AngularUtilities.addLocalization(root);
         const contract: WorkspaceProject = await WorkspaceUtilities.findProjectOrFail(
@@ -115,11 +117,13 @@ export class AddAngularCommand extends BaseAddCommand<AddAngularConfiguration> {
 
         LogUtilities.step('Adding the login, the account and what makes the app work offline');
         await this.cleanUp(root);
-        // languages.ts, which the seo, the server and the language switcher read
-        await TemplateUtilities.write('angular', root, {
-            name: config.name,
-            ...LocalizationUtilities.resolveTemplatePlaceholders(languages)
-        });
+        // languages.ts, which the seo, the server and the language switcher read, and scripts/start.mjs of several
+        await TemplateUtilities.write(
+            'angular',
+            root,
+            { name: config.name, ...LocalizationUtilities.resolveTemplatePlaceholders(languages) },
+            { multilingual: languages.length > 1 }
+        );
         await TemplateUtilities.write(
             'angular-app',
             root,
@@ -136,12 +140,12 @@ export class AddAngularCommand extends BaseAddCommand<AddAngularConfiguration> {
         await this.installDependencies(config.name);
         await this.updatePackageJson(config);
         await this.updateAngularJson(root, config.name);
-        await LocalizationUtilities.configure(root, config.name, languages);
+        await LocalizationUtilities.configure(root, config.name, languages, config.port);
         await EslintUtilities.addLintScripts(root);
 
         await this.addToCompose(root, config);
         await this.setupEnvironment(root, config);
-        await this.connectToApi(config, contract);
+        await this.connectToApi(config, contract, LocalizationUtilities.resolveFurtherDevServerUrls(config.port, languages.length));
         // after its scripts are complete, so that each of them that reads the library builds it first
         await TsLibraryUtilities.install(contract, config.name);
         await LocalizationUtilities.collectTexts(config.name, languages);
@@ -161,6 +165,7 @@ export class AddAngularCommand extends BaseAddCommand<AddAngularConfiguration> {
     }
 
     private async createProject(config: AddAngularConfiguration): Promise<Path> {
+        await AngularUtilities.updateWorkspacePackages();
         LogUtilities.step('Creating the Angular project');
         await AngularUtilities.runCommand(
             PathUtilities.resolve(APPS_DIRECTORY_NAME),
@@ -212,6 +217,7 @@ export class AddAngularCommand extends BaseAddCommand<AddAngularConfiguration> {
             NpmPackage.SERVICE_SOFT_NGX_ERROR_HANDLING,
             NpmPackage.SERVICE_SOFT_NGX_PERSISTENCE_LOGGER,
             NpmPackage.SERVICE_SOFT_NGX_ENTITY,
+            NpmPackage.SERVICE_SOFT_NGX_CHANGE_SETS,
             NpmPackage.ANGULAR_ARIA,
             NpmPackage.ZIBRI_CONTRACT,
             NpmPackage.UQR,
@@ -237,6 +243,8 @@ export class AddAngularCommand extends BaseAddCommand<AddAngularConfiguration> {
                 [name]: {
                     architect: {
                         build: {
+                            // the files of one icon each, see FONT_AWESOME_ICON_PACKAGES
+                            options: { allowedCommonJsDependencies: FONT_AWESOME_ICON_PACKAGES },
                             configurations: {
                                 production: {
                                     budgets: [
@@ -296,8 +304,9 @@ export class AddAngularCommand extends BaseAddCommand<AddAngularConfiguration> {
      * Makes the api of the app take its logs, its requests from the browser and send its password reset mails to it.
      * @param config - The configuration of the app.
      * @param contract - The contract library of the api.
+     * @param devServerUrls - The dev servers of the further languages of the app, which the api takes only in development.
      */
-    private async connectToApi(config: AddAngularConfiguration, contract: WorkspaceProject): Promise<void> {
+    private async connectToApi(config: AddAngularConfiguration, contract: WorkspaceProject, devServerUrls: string[]): Promise<void> {
         LogUtilities.step(`Connecting the app to "${config.apiName}"`);
         const rootDir: Path = PathUtilities.resolve('.');
         const api: WorkspaceProject = await WorkspaceUtilities.findProjectOrFail(config.apiName, rootDir);
@@ -312,7 +321,10 @@ export class AddAngularCommand extends BaseAddCommand<AddAngularConfiguration> {
         await NpmUtilities.run(contract.name, 'build', false);
 
         const corsOriginsPath: Path = PathUtilities.resolve(apiSource, 'cors-origins.ts');
-        await this.addToArray(corsOriginsPath, 'resolveCorsOrigins', appBaseUrl);
+        await this.addToArray(corsOriginsPath, 'resolveCorsOrigins([', appBaseUrl);
+        for (const url of devServerUrls) {
+            await this.addToArray(corsOriginsPath, 'DEV_SERVER_URLS: string[] = [', `'${url}'`);
+        }
         const environmentImport: string = 'import { environment } from \'./environment/environment\';';
         if (!(await FsUtilities.readFile(corsOriginsPath)).includes(environmentImport)) {
             await FsUtilities.replaceInFile(
@@ -349,17 +361,17 @@ export class AddAngularCommand extends BaseAddCommand<AddAngularConfiguration> {
     }
 
     /**
-     * Adds a value to the end of an array a file of the api passes to a function on one line.
+     * Adds a value to the end of an array of a file of the api that is written on one line.
      * @param path - The file.
-     * @param functionName - The name of the function the array is passed to.
+     * @param opening - What the array starts with, its "[" included, like "resolveCorsOrigins([".
      * @param value - The value, as typescript.
      */
-    private async addToArray(path: Path, functionName: string, value: string): Promise<void> {
+    private async addToArray(path: Path, opening: string, value: string): Promise<void> {
         const content: string = await FsUtilities.readFile(path);
-        const declaration: RegExp = new RegExp(`(${functionName}\\(\\[)([^\\]]*)\\]`);
+        const declaration: RegExp = new RegExp(`(${RegExp.escape(opening)})([^\\]]*)\\]`);
         const match: RegExpExecArray | null = declaration.exec(content);
         if (match == undefined) {
-            throw new Error(`Could not find the array passed to ${functionName} in ${path}`);
+            throw new Error(`Could not find the array "${opening}" in ${path}`);
         }
         const values: string = match[2].trim() ? `${match[2].trim()}, ${value}` : value;
         await FsUtilities.updateFile(path, content.replace(declaration, `$1${values}]`), 'replace');

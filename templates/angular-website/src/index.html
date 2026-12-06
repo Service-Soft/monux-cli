@@ -5,6 +5,8 @@
         <title>{{=title}}</title>
         <base href="/">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <!-- the mode the user chose in the theme switcher, before the page shows: ThemeModeUtilities.INIT_SCRIPT of @service-soft/ui -->
+        <script>try{var m=localStorage.getItem('ui-theme-mode');if(m==='light'||m==='dark')document.documentElement.classList.add(m)}catch(e){}</script>
         <link rel="icon" type="image/x-icon" href="favicon.ico">
     </head>
     <body class="bg-surface text-on-surface">

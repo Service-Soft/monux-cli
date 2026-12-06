@@ -1,4 +1,4 @@
-import { ApiRoute, OwnTenantData, TENANT_FILTER } from '{{=contractPackage}}';
+import { ApiRoute, OwnTenantModel, TENANT_FILTER } from '{{=contractPackage}}';
 import { Auth, BaseMembership, Body, Controller, CurrentUser, Delete, FilterUtilities, Get, HttpStatus, inject, InternalError, MembershipServiceInterface, Newable, NotFoundError, PaginationResult, Param, PartialClass, Patch, PickClass, Post, Repository, repositoryTokenFor, Response, TenantDeletion, TenantServiceInterface, ZIBRI_DI_TOKENS, $ts } from 'zibri';
 
 import { PlatformPermissions, Tenant, User } from '../models';
@@ -19,7 +19,7 @@ export class TenantUpdateDto extends PartialClass(TenantCreateDto) {}
 /**
  * A tenant the logged in user is a member of.
  */
-export class OwnTenant extends PickClass(Tenant, ['id', 'name']) implements OwnTenantData {}
+export class OwnTenant extends PickClass(Tenant, ['id', 'name']) implements OwnTenantModel {}
 
 /**
  * The tenants, which the administrators of the application create, rename, deactivate and delete, and which every

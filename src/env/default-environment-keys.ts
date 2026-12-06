@@ -178,4 +178,76 @@ export abstract class DefaultEnvKeys {
     static masterKey(apiProjectName: string): EnvironmentVariableKey {
         return `${StringUtilities.toSnakeCase(apiProjectName)}_master_key` as EnvironmentVariableKey;
     }
+
+    /**
+     * The host of the valkey service with the given name.
+     * @param valKeyServiceName - The docker service name of the valkey server.
+     * @returns The environment variable key.
+     */
+    static valKeyHost(valKeyServiceName: string): EnvironmentVariableKey {
+        return `${StringUtilities.toSnakeCase(valKeyServiceName)}_valkey_host` as EnvironmentVariableKey;
+    }
+
+    /**
+     * The password of the valkey service with the given name, which every project using it connects with.
+     * @param valKeyServiceName - The docker service name of the valkey server.
+     * @returns The environment variable key.
+     */
+    static valKeyPassword(valKeyServiceName: string): EnvironmentVariableKey {
+        return `${StringUtilities.toSnakeCase(valKeyServiceName)}_valkey_password` as EnvironmentVariableKey;
+    }
+
+    /**
+     * The name of the administrator a project such as Nextcloud creates when it is installed.
+     * @param projectName - The name of the project.
+     * @returns The environment variable key.
+     */
+    static adminUser(projectName: string): EnvironmentVariableKey {
+        return `${StringUtilities.toSnakeCase(projectName)}_admin_user` as EnvironmentVariableKey;
+    }
+
+    /**
+     * The password of the administrator a project such as Nextcloud creates when it is installed.
+     * @param projectName - The name of the project.
+     * @returns The environment variable key.
+     */
+    static adminPassword(projectName: string): EnvironmentVariableKey {
+        return `${StringUtilities.toSnakeCase(projectName)}_admin_password` as EnvironmentVariableKey;
+    }
+
+    /**
+     * The addresses a project trusts the forwarded headers of, such as the ones traefik sends.
+     * @param projectName - The name of the project.
+     * @returns The environment variable key.
+     */
+    static trustedProxies(projectName: string): EnvironmentVariableKey {
+        return `${StringUtilities.toSnakeCase(projectName)}_trusted_proxies` as EnvironmentVariableKey;
+    }
+
+    /**
+     * The secret a TURN server and the project that hands out its credentials share.
+     * @param projectName - The name of the project.
+     * @returns The environment variable key.
+     */
+    static turnSecret(projectName: string): EnvironmentVariableKey {
+        return `${StringUtilities.toSnakeCase(projectName)}_turn_secret` as EnvironmentVariableKey;
+    }
+
+    /**
+     * The secret a signaling server, such as the one of Talk, and the project it signals for share.
+     * @param projectName - The name of the project.
+     * @returns The environment variable key.
+     */
+    static signalingSecret(projectName: string): EnvironmentVariableKey {
+        return `${StringUtilities.toSnakeCase(projectName)}_signaling_secret` as EnvironmentVariableKey;
+    }
+
+    /**
+     * The secret internal clients of a signaling server, such as a recording server of Talk, connect to it with.
+     * @param projectName - The name of the project.
+     * @returns The environment variable key.
+     */
+    static signalingInternalSecret(projectName: string): EnvironmentVariableKey {
+        return `${StringUtilities.toSnakeCase(projectName)}_signaling_internal_secret` as EnvironmentVariableKey;
+    }
 }

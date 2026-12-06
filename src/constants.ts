@@ -145,6 +145,13 @@ export const APP_CONFIG_SERVER_FILE_NAME: string = 'app.config.server.ts';
 export const NG_PACKAGE_FILE_NAME: string = 'ng-package.json';
 
 /**
+ * The icon packages of Font Awesome, whose files of one icon each are CommonJS. An Angular project imports each icon from
+ * its own file, like @service-soft/ui does, so it loads with the pages that use it, and allows them in its build, which
+ * silences the warning about CommonJS.
+ */
+export const FONT_AWESOME_ICON_PACKAGES: string[] = ['@fortawesome/free-solid-svg-icons', '@fortawesome/free-brands-svg-icons'];
+
+/**
  * The name of the nest cli file.
  */
 export const NEST_CLI_FILE_NAME: string = 'nest-cli.json';

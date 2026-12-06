@@ -90,10 +90,12 @@ describe('AddAngularCommand', () => {
         // the api takes the logs of the app, its requests from the browser, and links its password reset mails to it
         expect(await FsUtilities.readFile(PathUtilities.resolve(contractPath, 'src', 'log-application.enum.ts')))
             .toContain('    ADMIN = \'admin\'\n    // mx add adds the apps above this line');
-        expect(await FsUtilities.readFile(PathUtilities.resolve(apiSource, 'cors-origins.ts')))
-            .toContain('CORS_ORIGINS: CorsOrigin[] = resolveCorsOrigins([environment.admin_base_url]);');
+        const corsOrigins: string = await FsUtilities.readFile(PathUtilities.resolve(apiSource, 'cors-origins.ts'));
+        expect(corsOrigins).toContain('CORS_ORIGINS: CorsOrigin[] = resolveCorsOrigins([environment.admin_base_url], DEV_SERVER_URLS);');
+        // the dev server of German, on its own port, only in development
+        expect(corsOrigins).toContain('DEV_SERVER_URLS: string[] = [\'http://localhost:14200\'];');
         expect(await FsUtilities.readFile(PathUtilities.resolve(apiSource, 'env.ts')))
-            .toContain('CONFIRM_PASSWORD_RESET_URL: `${environment.admin_base_url}/${AppPage.CONFIRM_PASSWORD_RESET}`,\n    ACCEPT_INVITATION_URL: `${environment.admin_base_url}/${AppPage.ACCEPT_INVITATION}`');
+            .toContain('confirmPasswordResetUrl: `${environment.admin_base_url}/${AppPage.CONFIRM_PASSWORD_RESET}`,\n    acceptInvitationUrl: `${environment.admin_base_url}/${AppPage.ACCEPT_INVITATION}`');
         // the app reads the contract of the api, built before each of its scripts that needs it, and in its image
         expect(await FsUtilities.readFile(PathUtilities.resolve(appPath, 'package.json')))
             .toContain('"prebuild": "npm run build --workspace=@add-angular-command/api-contract"');
@@ -108,6 +110,9 @@ describe('AddAngularCommand', () => {
         expect(translation).toMatch(/<trans-unit id="users.heading"[^>]*>\s*<source>Users<\/source>\s*<target state="new">Users<\/target>/);
         expect(translation).toContain('<trans-unit id="ngx-auth.login.title"');
         expect(translation).toContain('<trans-unit id="ui.table.selectAllLabel"');
+        // the history in the form of a user, on a tab of its own, which ngx-change-sets loads only when it shows
+        expect(translation).toContain('<trans-unit id="user.historyTab"');
+        expect(translation).toContain('<trans-unit id="ngx-change-sets.entity-field.createFirstLabel"');
         // and the text of index.html, which Angular doesn't translate, translated as a developer would
         expect(translation).toContain('<target state="new">Admin needs JavaScript.</target>');
         await FsUtilities.replaceInFile(

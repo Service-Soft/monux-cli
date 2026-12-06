@@ -33,19 +33,20 @@ When `mx add` is interrupted, such as with Ctrl+C, or fails, the workspace is re
 | `loopback` | [A LoopBack api](./project-types/loopback.md) with a Postgres database | `apps/<name>` |
 | `nest` | [A NestJS api](./project-types/nest.md) with TypeORM and a Postgres or MariaDB database | `apps/<name>` |
 | `wordpress` | [Wordpress](./project-types/wordpress.md) with a MariaDB database | No folder: a service of the compose files |
+| `nextcloud` | [Nextcloud](./project-types/nextcloud.md) with a Postgres or MariaDB database, Valkey and the high-performance backend of Talk | `apps/<name>`, the Dockerfile of its image and its hooks |
 
 The generated Angular app, the `@service-soft` libraries and zibri are built for each other. Add a zibri api first
 when the product needs an app.
 
 ## Choosing the database
 
-The apis and Wordpress ask where their database is:
+The apis, Wordpress and Nextcloud ask where their database is:
 
 | Prompt | What it is |
 |---|---|
 | `Database compose service` | `NEW` for a database service of its own, or an existing database service of the workspace to share. Only services of the type the project uses are offered. `NEW` by default |
 | `Database name` | The name of the database of the project. The name of the project by default |
-| `database type` | `postgres` or `mariadb`. Only NestJS asks it, for a new service: zibri and LoopBack use Postgres, Wordpress MariaDB. `postgres` by default |
+| `database type` | `postgres` or `mariadb`. Only NestJS and Nextcloud ask it, for a new service: zibri and LoopBack use Postgres, Wordpress MariaDB. `postgres` by default |
 | `Compose service name` | The name of the new database service, such as `db`. Only for a new service. `db` by default |
 
 A shared database service gets one more database and user for the project. See [Databases](./databases.md).

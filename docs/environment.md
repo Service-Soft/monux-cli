@@ -44,6 +44,10 @@ const calculationSchemaFor: Record<
 };
 ```
 
+In a workspace without [stage](./workspace.md#the-environments), `DockerComposeFileName` has no
+`stage.docker-compose.yaml`, the calculations have no case for it, and `StaticGlobalEnvironment` has no
+`stage_root_domain`, `basic_auth_user` and `basic_auth_password`.
+
 > [!NOTE]
 > `mx add` reads and extends `global-environment.model.ts`. Keep the names `StaticGlobalEnvironment`,
 > `CalculatedGlobalEnvironment` and `calculationSchemaFor`, and one value per line.
@@ -139,7 +143,7 @@ after changing a value. [`mx up`](./running.md#starting-the-services) runs it be
 
 | Prompt | What it is |
 |---|---|
-| `env` | The environment: `dev`, `local`, `stage` or `prod`. Required |
+| `env` | The environment: `dev`, `local`, `stage` or `prod`, `stage` only in a workspace with stage. Required |
 
 ## See also
 

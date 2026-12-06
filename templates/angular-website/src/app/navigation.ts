@@ -2,6 +2,7 @@
 import { LanguageSwitcherComponent } from '@service-soft/ngx-navigation/language-switcher';
 {{/multilingual}}
 import { FooterRow, NavbarRow, NavRouteData } from '@service-soft/ngx-navigation/navigation';
+import { ThemeSwitcherComponent } from '@service-soft/ui/theme-switcher';
 {{#multilingual}}
 
 import { languages } from './languages';
@@ -17,6 +18,8 @@ export const navbarRows: NavbarRow[] = [
             // the page in the other languages, at the end of the navbar
             { type: 'custom', component: LanguageSwitcherComponent, inputs: { languages }, position: 'end', collapse: 'never' },
 {{/multilingual}}
+            // light, dark or the mode of the operating system, which index.html applies before the page shows
+            { type: 'custom', component: ThemeSwitcherComponent, position: 'end', collapse: 'never' },
             { type: 'title', title: '{{=title}}', link: { route: '' }, collapse: 'never' }
             // mx generate-page adds the links of the navbar above this line
         ]
