@@ -1,5 +1,5 @@
 import { AngularJson, AngularLanguage, AngularUtilities, LocalizationUtilities } from '../../../angular';
-import { ANGULAR_JSON_FILE_NAME, APPS_DIRECTORY_NAME, DOCKER_FILE_NAME, ENVIRONMENT_MODEL_TS_FILE_NAME } from '../../../constants';
+import { ANGULAR_JSON_FILE_NAME, APPS_DIRECTORY_NAME, DOCKER_FILE_NAME, ENVIRONMENT_MODEL_TS_FILE_NAME, FONT_AWESOME_ICON_PACKAGES } from '../../../constants';
 import { DockerUtilities } from '../../../docker';
 import { FsUtilities, LogUtilities, Path, PathUtilities, QuestionsFor } from '../../../encapsulation';
 import { DefaultEnvKeys, EnvironmentVariableKey, EnvUtilities } from '../../../env';
@@ -72,12 +72,6 @@ const TRACKING_VARIABLES: Record<WebsiteTracking, WebsiteTrackingVariable> = {
     metaPixel: { keySuffix: 'meta_pixel_id', example: '0000000000000000' }
 };
 
-// how much a page downloads before it is shown, raw, see the goals of the website. Angular, its router and hydration
-// are about 370kB of it, the libraries and the pages the rest. The build fails beyond, so that a heavy dependency added
-// to the first load does not go unnoticed. How fast the page is, is measured by lighthouse, not by this
-const INITIAL_BUDGET_WARNING: string = '450kB';
-const INITIAL_BUDGET_ERROR: string = '550kB';
-
 /**
  * Command that handles adding an angular website to the monorepo.
  */
@@ -125,16 +119,19 @@ export class AddAngularWebsiteCommand extends BaseAddCommand<AddAngularWebsiteCo
     protected override async run(): Promise<void> {
         const config: AddAngularWebsiteConfiguration = await this.getConfig();
         const languages: AngularLanguage[] = LocalizationUtilities.resolveLanguages(config.languages);
+        LocalizationUtilities.validatePorts(config.port, languages.length);
         const root: Path = await this.createProject(config);
         await AngularUtilities.addLocalization(root);
 
         LogUtilities.step('Adding the pages, the navigation and what makes the website fast and findable');
         await this.cleanUp(root);
-        // languages.ts, which the seo, the server and the language switcher read
-        await TemplateUtilities.write('angular', root, {
-            name: config.name,
-            ...LocalizationUtilities.resolveTemplatePlaceholders(languages)
-        });
+        // languages.ts, which the seo, the server and the language switcher read, and scripts/start.mjs of several
+        await TemplateUtilities.write(
+            'angular',
+            root,
+            { name: config.name, ...LocalizationUtilities.resolveTemplatePlaceholders(languages) },
+            { multilingual: languages.length > 1 }
+        );
         await TemplateUtilities.write(
             'angular-website',
             root,
@@ -156,7 +153,7 @@ export class AddAngularWebsiteCommand extends BaseAddCommand<AddAngularWebsiteCo
         await this.installDependencies(config);
         await this.updatePackageJson(config);
         await this.updateAngularJson(root, config.name);
-        await LocalizationUtilities.configure(root, config.name, languages);
+        await LocalizationUtilities.configure(root, config.name, languages, config.port);
 
         await this.addToCompose(root, config);
         await this.addTrackingVariables(config);
@@ -181,6 +178,7 @@ export class AddAngularWebsiteCommand extends BaseAddCommand<AddAngularWebsiteCo
     }
 
     private async createProject(config: AddAngularWebsiteConfiguration): Promise<Path> {
+        await AngularUtilities.updateWorkspacePackages();
         LogUtilities.step('Creating the Angular project');
         await AngularUtilities.runCommand(
             PathUtilities.resolve(APPS_DIRECTORY_NAME),
@@ -243,12 +241,13 @@ export class AddAngularWebsiteCommand extends BaseAddCommand<AddAngularWebsiteCo
                 [name]: {
                     architect: {
                         build: {
+                            // the files of one icon each, see FONT_AWESOME_ICON_PACKAGES
+                            options: { allowedCommonJsDependencies: FONT_AWESOME_ICON_PACKAGES },
                             configurations: {
                                 production: {
-                                    budgets: [
-                                        { type: 'initial', maximumWarning: INITIAL_BUDGET_WARNING, maximumError: INITIAL_BUDGET_ERROR },
-                                        { type: 'anyComponentStyle', maximumWarning: '2kB', maximumError: '4kB' }
-                                    ]
+                                    // without the initial budget, which scripts/postbuild.mjs checks once the stylesheet
+                                    // has its final size
+                                    budgets: [{ type: 'anyComponentStyle', maximumWarning: '2kB', maximumError: '4kB' }]
                                 }
                             }
                         }

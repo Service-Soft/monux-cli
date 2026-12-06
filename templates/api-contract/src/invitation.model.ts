@@ -4,7 +4,7 @@ import { Invitation } from 'zibri-contract';
  * An open invitation, as GET /invitations answers it: what zibri keeps of it, the name of the invited person, and the
  * name of the tenant of an invitation to one.
  */
-export type InvitationData = Invitation & {
+export type InvitationModel = Invitation & {
     /**
      * The name of the invited person, which their account gets.
      */
@@ -18,7 +18,7 @@ export type InvitationData = Invitation & {
 /**
  * What POST /invitations takes: who is invited, with which roles, and when their account is created.
  */
-export type InvitationRequestData = Pick<InvitationData, 'email' | 'name' | 'roles' | 'createOn' | 'declinable'> & {
+export type InvitationRequestModel = Pick<InvitationModel, 'email' | 'name' | 'roles' | 'createOn' | 'declinable'> & {
     /**
      * The tenant to invite to. Without it, the tenant of the request, or the application only for a request naming
      * none. A tenant other than the one of the request needs the platform permission memberships.manage.

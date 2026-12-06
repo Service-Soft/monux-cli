@@ -15,8 +15,25 @@ export type ComposeDefinition = {
     /**
      * Any specific networks.
      */
-    networks: string[]
+    networks: string[],
+    /**
+     * The keys of the file that are not modeled here, such as an extension "x-…", as they are in the file.
+     */
+    unknownKeys?: ComposeUnknownKeys,
+    /**
+     * The keys of each volume, such as its "driver", by the name of the volume, as they are in the file.
+     */
+    unknownVolumeKeys?: Record<string, ComposeUnknownKeys>,
+    /**
+     * The keys of each network, such as its "driver", by the name of the network, as they are in the file.
+     */
+    unknownNetworkKeys?: Record<string, ComposeUnknownKeys>
 };
+
+/**
+ * Keys of a docker compose file that are not modeled, such as the "healthcheck" of a service, with their values.
+ */
+export type ComposeUnknownKeys = Record<string, unknown>;
 
 /**
  * Definition for a service in a docker compose file.
@@ -49,6 +66,10 @@ export type ComposeService = {
      */
     build?: ComposeBuild,
     /**
+     * The services this one waits for before it starts, as "depends_on" in the compose file.
+     */
+    dependsOn?: ComposeDependency[],
+    /**
      * The networks that the service uses.
      */
     networks?: string[],
@@ -68,7 +89,12 @@ export type ComposeService = {
     /**
      * The labels to use on the service.
      */
-    labels?: string[]
+    labels?: string[],
+    /**
+     * The keys of the service that are not modeled here, such as its "healthcheck" or "restart", as they are in the file.
+     * Without "restart", the service restarts unless it was stopped.
+     */
+    unknownKeys?: ComposeUnknownKeys
 };
 
 /**
@@ -82,7 +108,31 @@ export type ComposePort = number | {
     /**
      * The exposed, external port.
      */
-    external: number
+    external: number,
+    /**
+     * The protocol of the port. Tcp when not given.
+     */
+    protocol?: 'tcp' | 'udp'
+};
+
+/**
+ * What a service waits for of another one before it starts: that it started, that its healthcheck passes, or that it
+ * ran to its end without an error.
+ */
+export type ComposeDependencyCondition = 'service_started' | 'service_healthy' | 'service_completed_successfully';
+
+/**
+ * A service another one waits for before it starts.
+ */
+export type ComposeDependency = {
+    /**
+     * The name of the service waited for.
+     */
+    service: string,
+    /**
+     * What is waited for.
+     */
+    condition: ComposeDependencyCondition
 };
 
 /**

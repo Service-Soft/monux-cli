@@ -14,14 +14,21 @@ of every project from the root of the workspace.
 
 | Prompt | What it is |
 |---|---|
-| `env` | The environment: `dev`, `local`, `stage` or `prod`. Required |
+| `env` | The environment: `dev`, `local`, `stage` or `prod`, `stage` only in a workspace with stage. Required |
 
 `mx up` first runs [`mx prepare`](./environment.md#reading-values-in-a-project), which validates the environment and
-writes the files the projects read. Then it builds the images and starts the containers, in the background:
+writes the files the projects read. Then it pulls the images, builds the ones of the workspace on the latest of their
+base images, creates the databases and their users that are missing, see [Databases](./databases.md), and starts the
+containers, in the background:
 
 ```sh
+docker compose -f <compose file> -p <workspace> --env-file .env --env-file .env.public pull --ignore-buildable
+docker compose -f <compose file> -p <workspace> --env-file .env --env-file .env.public build --pull
 docker compose -f <compose file> -p <workspace> --env-file .env --env-file .env.public up --build -d
 ```
+
+Pulling every time brings the security fixes of a tag like `traefik:v3.7` or `node:24-slim`, which `up` alone never
+fetches again. When a pull fails, like offline, `mx up` warns and starts with the images there are.
 
 ## Running in development
 

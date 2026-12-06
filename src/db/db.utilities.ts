@@ -1,7 +1,7 @@
 
 import { DATABASES_DIRECTORY_NAME, DEV_DOCKER_COMPOSE_FILE_NAME, GLOBAL_ENVIRONMENT_MODEL_FILE_NAME } from '../constants';
 import { ComposeService, DockerComposeFileName, DockerUtilities } from '../docker';
-import { CryptoUtilities, Dirent, FsUtilities, InquirerUtilities, JsonUtilities, PathUtilities, Path, QuestionsFor } from '../encapsulation';
+import { CPUtilities, CryptoUtilities, Dirent, FsUtilities, InquirerUtilities, JsonUtilities, PathUtilities, Path, QuestionsFor } from '../encapsulation';
 import { DefaultEnvKeys, EnvironmentVariableKey, EnvUtilities } from '../env';
 import { OmitStrict } from '../types';
 import { StringUtilities } from '../utilities';
@@ -9,6 +9,7 @@ import { DbType } from './db-type.enum';
 import { dbTypeQuestion } from './db-type.question';
 import { MariaDbConfig, mariaDbConfigQuestions } from './maria-db.questions';
 import { PostgresDbConfig, postgresDbConfigQuestions } from './postgres-db.questions';
+import { ValKeyConfig, valKeyConfigQuestions } from './val-key.questions';
 
 /**
  * Configuration for selecting a database.
@@ -59,6 +60,17 @@ export abstract class DbUtilities {
 
     private static readonly MARIADB_VERSION: number = 11;
 
+    // the major version zibri tests its valkey data source against
+    private static readonly VALKEY_VERSION: number = 8;
+
+    // which tells a valkey service apart from the other services of the workspace
+    private static readonly VALKEY_IMAGE: string = 'valkey/valkey';
+
+    private static readonly VALKEY_PORT: number = 6379;
+
+    // how many seconds a database may take to answer before up gives up, as its first start initializes its volume
+    private static readonly READY_ATTEMPTS: number = 60;
+
     /**
      * Creates the bash init files for setting up default databases and users.
      * @param fileName - The docker compose file get the variables for.
@@ -75,6 +87,73 @@ export abstract class DbUtilities {
                 await this.createInitFile(configs[i], initFileSql, fileName, rootDir);
             }
         }
+    }
+
+    /**
+     * Creates the databases and users of the init files in the database services, also in one that started before.
+     * A service runs its init files itself only on its first start, with an empty volume, so a database added to it
+     * later, like the one of a Nextcloud added to the database of an api, was never created. Each file creates only
+     * what is missing, so running them on every start changes nothing that exists.
+     * Starts the database services, waits until each answers over its network, and runs every init file in it.
+     * @param compose - The docker compose command of the workspace, with its files and environment.
+     * @param rootDir - The directory of the Monux monorepo.
+     * @throws When a database does not answer within a minute, or an init file fails.
+     */
+    static async createDatabases(compose: string, rootDir: string): Promise<void> {
+        const dbs: ComposeService[] = await this.getAvailableDatabases(rootDir);
+        if (!dbs.length) {
+            return;
+        }
+        await CPUtilities.exec(`${compose} up -d ${dbs.map(db => db.name).join(' ')}`);
+        for (const db of dbs) {
+            const type: DbType = await this.getDbTypeForService(db.name, rootDir);
+            await this.waitUntilReady(compose, db.name, type);
+            const configs: DbInitConfig[] = await this.getInitConfigsForDb(db.name, rootDir);
+            for (let i: number = 0; i < configs.length; i++) {
+                await CPUtilities.resolveOutput(this.getRunInitFileCommand(compose, db.name, type, `${i}.sql`));
+            }
+        }
+    }
+
+    /**
+     * Waits until a database answers over its network. On the first start with an empty volume, the image runs its
+     * init files on a server of its own that answers no network, and then restarts, so a database that answers over
+     * the network is the one that stays.
+     * @param compose - The docker compose command of the workspace.
+     * @param serviceName - The database service.
+     * @param type - The type of the database.
+     * @throws When it does not answer within a minute.
+     */
+    private static async waitUntilReady(compose: string, serviceName: string, type: DbType): Promise<void> {
+        const command: string = type === DbType.POSTGRES
+            ? `${compose} exec -T ${serviceName} pg_isready -h 127.0.0.1 -U postgres`
+            : `${compose} exec -T ${serviceName} sh -c 'mariadb-admin ping -h 127.0.0.1 -uroot -p"$MARIADB_ROOT_PASSWORD" --silent'`;
+        for (let attempt: number = 0; attempt < this.READY_ATTEMPTS; attempt++) {
+            try {
+                await CPUtilities.resolveOutput(command);
+                return;
+            }
+            catch {
+                await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+        }
+        throw new Error(`The database service "${serviceName}" did not answer within a minute.`);
+    }
+
+    /**
+     * The command that runs an init file in its database service, as the administrator of the database, stopping at
+     * the first error.
+     * @param compose - The docker compose command of the workspace.
+     * @param serviceName - The database service.
+     * @param type - The type of the database.
+     * @param fileName - The init file, like `1.sql`.
+     * @returns The command.
+     */
+    private static getRunInitFileCommand(compose: string, serviceName: string, type: DbType, fileName: string): string {
+        const path: string = `/docker-entrypoint-initdb.d/${fileName}`;
+        return type === DbType.POSTGRES
+            ? `${compose} exec -T ${serviceName} psql -U postgres -v ON_ERROR_STOP=1 -q -f ${path}`
+            : `${compose} exec -T ${serviceName} sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" < ${path}'`;
     }
 
     private static async createInitFile(
@@ -235,6 +314,104 @@ export abstract class DbUtilities {
                 return dbConfig;
             }
         }
+    }
+
+    /**
+     * Configures the valkey service a project uses: the one of the workspace, or a new one when it has none.
+     * Prompts the user for the name of a new service, or for the one to use when the workspace has several.
+     * @param rootDir - The directory of the Monux monorepo.
+     * @returns The name of the valkey service.
+     */
+    static async configureValKey(rootDir: string): Promise<string> {
+        const services: string[] = (await DockerUtilities.getComposeServices(rootDir))
+            .filter(s => this.isValKeyService(s))
+            .map(s => s.name);
+        // the projects of a workspace share one valkey, which keeps their keys apart by their prefixes
+        if (services.length === 1) {
+            return services[0];
+        }
+        if (services.length > 1) {
+            const existingQuestions: QuestionsFor<ValKeyConfig> = {
+                valKeyComposeServiceName: {
+                    type: 'select',
+                    name: 'valKeyComposeService',
+                    message: 'Valkey compose service',
+                    choices: services,
+                    default: services[0]
+                }
+            };
+            return (await InquirerUtilities.prompt(existingQuestions)).valKeyComposeServiceName;
+        }
+        const config: ValKeyConfig = await InquirerUtilities.prompt(valKeyConfigQuestions);
+        await this.createValKeyService(config.valKeyComposeServiceName);
+        return config.valKeyComposeServiceName;
+    }
+
+    private static async createValKeyService(serviceName: string): Promise<void> {
+        const serviceDefinition: ComposeService = {
+            name: serviceName,
+            image: `${this.VALKEY_IMAGE}:${this.VALKEY_VERSION}`,
+            // every write in an append only file as well, so that a data source of zibri keeps what it wrote when the
+            // service stops unexpectedly, where the snapshots valkey takes by default lose the last minutes
+            command: [
+                'valkey-server',
+                '--requirepass',
+                `\${${DefaultEnvKeys.valKeyPassword(serviceName)}}`,
+                '--appendonly',
+                'yes'
+            ],
+            volumes: [`${StringUtilities.toKebabCase(serviceName)}-data:/data`]
+        };
+        await DockerUtilities.addServiceToCompose(serviceDefinition, this.VALKEY_PORT, this.VALKEY_PORT, false, false);
+        await DockerUtilities.addVolumeToComposeFiles(`${StringUtilities.toKebabCase(serviceName)}-data`);
+        await DockerUtilities.addServiceToCompose(
+            {
+                ...serviceDefinition,
+                ports: [{ external: this.VALKEY_PORT, internal: this.VALKEY_PORT }]
+            },
+            this.VALKEY_PORT,
+            this.VALKEY_PORT,
+            false,
+            false,
+            undefined,
+            DEV_DOCKER_COMPOSE_FILE_NAME
+        );
+        await EnvUtilities.addStaticVariable({
+            key: DefaultEnvKeys.valKeyPassword(serviceName),
+            value: CryptoUtilities.generatePassword(),
+            required: true,
+            type: 'string'
+        }, false);
+        // the calculation is written into the global environment model as it is, so the names of the compose files stay
+        // literals, and a comment inside it would be written there as well
+        /* eslint-disable sonar/no-duplicate-string */
+        await EnvUtilities.addCalculatedVariable({
+            key: DefaultEnvKeys.valKeyHost(serviceName),
+            required: true,
+            type: 'string',
+            value: (env, fileName) => {
+                switch (fileName) {
+                    case 'dev.docker-compose.yaml': {
+                        return 'localhost';
+                    }
+                    case 'stage.docker-compose.yaml':
+                    case 'docker-compose.yaml':
+                    case 'local.docker-compose.yaml': {
+                        return 'VALKEY_SERVICE_NAME_PLACEHOLDER';
+                    }
+                }
+            }
+        });
+        /* eslint-enable sonar/no-duplicate-string */
+        await FsUtilities.replaceInFile(
+            PathUtilities.resolve(GLOBAL_ENVIRONMENT_MODEL_FILE_NAME),
+            'VALKEY_SERVICE_NAME_PLACEHOLDER',
+            serviceName
+        );
+    }
+
+    private static isValKeyService(service: ComposeService): boolean {
+        return service.image?.startsWith(this.VALKEY_IMAGE) === true;
     }
 
     private static async getDbTypeForService(serviceName: string, rootDir: string): Promise<DbType> {

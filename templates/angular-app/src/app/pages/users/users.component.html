@@ -21,11 +21,12 @@
         [service]="userService"
         [columns]="columns()"
         [fixedFilter]="fixedFilter()"
-        [edit]="mayUpdate ? 'dialog' : undefined"
+        [opens]="mayUpdate"
         [actions]="membershipTenantId() ? memberActions : undefined"
         [canCreate]="mayCreate"
         [canDelete]="mayDelete"
         [canImport]="mayImport"
+        (opened)="edit($event)"
     />
 </section>
 

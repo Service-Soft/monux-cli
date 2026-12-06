@@ -1,7 +1,7 @@
 import { Service } from '@angular/core';
 import { EntityClass } from '@service-soft/ngx-entity/entity';
 import { EntityService } from '@service-soft/ngx-entity/service';
-import { ApiRoute, InvitationRequestData } from '{{=contractPackage}}';
+import { ApiRoute, InvitationRequestModel } from '{{=contractPackage}}';
 import { firstValueFrom } from 'rxjs';
 
 import { environment } from '../../environment/environment';
@@ -27,7 +27,7 @@ export class InvitationService extends EntityService<Invitation> {
      * @param request - Who is invited, where, and when their account is created.
      * @returns The invitation.
      */
-    async invite(request: InvitationRequestData): Promise<Invitation> {
+    async invite(request: InvitationRequestModel): Promise<Invitation> {
         return await firstValueFrom(this.http.post<Invitation>(this.baseUrl, request));
     }
 

@@ -1,8 +1,10 @@
-import { LogUtilities, PathUtilities, QuestionsFor } from '../../../encapsulation';
+import { PACKAGE_JSON_FILE_NAME } from '../../../constants';
+import { FsUtilities, LogUtilities, PathUtilities, QuestionsFor } from '../../../encapsulation';
 import { EslintUtilities } from '../../../eslint';
 import { NpmUtilities } from '../../../npm';
 import { TsLibraryUtilities } from '../../../ts-library';
 import { OmitStrict } from '../../../types';
+import { filterAsync } from '../../../utilities';
 import { WorkspaceConfig, WorkspaceProject, WorkspaceUtilities } from '../../../workspace';
 import { AddConfiguration, BaseAddCommand } from '../models';
 
@@ -39,7 +41,11 @@ export class AddTsLibraryCommand extends BaseAddCommand<TsLibraryConfiguration> 
             type: 'checkbox',
             name: 'projects',
             message: 'Projects that use the library',
-            choices: async () => (await WorkspaceUtilities.getProjects('all', PathUtilities.resolve('.')))
+            // the npm projects, which can depend on a library, unlike Nextcloud
+            choices: async () => (await filterAsync(
+                await WorkspaceUtilities.getProjects('all', PathUtilities.resolve('.')),
+                p => FsUtilities.exists(PathUtilities.resolve(p.path, PACKAGE_JSON_FILE_NAME))
+            ))
                 .filter(p => p.name !== this.baseConfig.name)
                 .map(p => p.name)
         }

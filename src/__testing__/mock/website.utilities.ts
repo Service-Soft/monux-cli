@@ -103,7 +103,35 @@ type LighthouseResultAudit = {
  */
 type LighthouseResultAuditDetails = {
     // eslint-disable-next-line jsdoc/require-jsdoc
-    items: { items?: { node?: { snippet?: string } }[] }[]
+    items: LighthouseResultAuditItem[]
+};
+
+/**
+ * An item of the details of an audit: an element for the largest contentful paint, a task for the long tasks.
+ */
+type LighthouseResultAuditItem = {
+    // eslint-disable-next-line jsdoc/require-jsdoc
+    items?: { node?: { snippet?: string } }[],
+    /**
+     * The script a long task ran.
+     */
+    url?: string,
+    /**
+     * How long a long task blocked the main thread, or the main thread worked on a group, in ms.
+     */
+    duration?: number,
+    /**
+     * What the main thread worked on, like script evaluation or style and layout.
+     */
+    groupLabel?: string,
+    /**
+     * How long the main thread ran a script, in ms.
+     */
+    scripting?: number,
+    /**
+     * How long the main thread parsed and compiled a script, in ms.
+     */
+    scriptParseCompile?: number
 };
 
 const LIGHTHOUSE_CATEGORIES: LighthouseCategory[] = ['performance', 'accessibility', 'seo'];
@@ -238,11 +266,36 @@ export abstract class WebsiteUtilities {
      * @returns What to append to the line of the audit, or an empty string.
      */
     private static resolveAuditDetails(auditId: string, result: LighthouseResult): string {
-        if (auditId !== 'largest-contentful-paint') {
-            return '';
+        switch (auditId) {
+            case 'largest-contentful-paint': {
+                const element: string | undefined = result.audits['largest-contentful-paint-element']
+                    ?.details
+                    ?.items[0]
+                    ?.items?.[0]
+                    ?.node
+                    ?.snippet;
+
+                return element == undefined ? '' : `, the element: ${element}`;
+            }
+            case 'total-blocking-time': {
+                // the tasks that blocked the main thread for 50ms or more, the longest first, as lighthouse lists them
+                const tasks: string[] = (result.audits['long-tasks']?.details?.items ?? [])
+                    .map(task => `${task.url} ${Math.round(task.duration ?? 0)} ms`);
+                // what the main thread spent its time on, like script evaluation or style and layout, the most first
+                const work: string[] = (result.audits['mainthread-work-breakdown']?.details?.items ?? [])
+                    .map(group => `${group.groupLabel} ${Math.round(group.duration ?? 0)} ms`);
+                // the scripts that kept it busy, with how much of it was running them and how much parsing them
+                const scripts: string[] = (result.audits['bootup-time']?.details?.items ?? [])
+                    .map(script => `${script.url} ${Math.round(script.scripting ?? 0)} ms running, `
+                        + `${Math.round(script.scriptParseCompile ?? 0)} ms parsing`);
+                return (tasks.length ? `, the long tasks: ${tasks.join(', ')}` : '')
+                    + (work.length ? `, the main thread: ${work.join(', ')}` : '')
+                    + (scripts.length ? `, the scripts: ${scripts.join(', ')}` : '');
+            }
+            default: {
+                return '';
+            }
         }
-        const element: string | undefined = result.audits['largest-contentful-paint-element']?.details?.items[0]?.items?.[0]?.node?.snippet;
-        return element == undefined ? '' : `, the element: ${element}`;
     }
 
     /**

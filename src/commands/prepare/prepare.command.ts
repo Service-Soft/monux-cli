@@ -1,13 +1,13 @@
 /* eslint-disable jsdoc/require-jsdoc */
 import { STAGE_DOCKER_COMPOSE_FILE_NAME } from '../../constants';
 import { DbUtilities } from '../../db';
-import { DockerComposeFileName } from '../../docker';
+import { DockerComposeFileName, DockerUtilities } from '../../docker';
 import { DockerTraefikUtilities } from '../../docker/docker-traefik.utilities';
 import { InquirerUtilities, ProcessUtilities, PathUtilities } from '../../encapsulation';
 import { EnvUtilities, EnvValidationErrorMessage } from '../../env';
 import { KeyValue } from '../../types';
 import { BaseCommand } from '../base-command.model';
-import { PrepareConfig, prepareConfigQuestions } from './prepare-config.model';
+import { getPrepareConfigQuestions, PrepareConfig } from './prepare-config.model';
 
 export class PrepareCommand extends BaseCommand<PrepareConfig> {
     protected override readonly insideWorkspace: boolean = true;
@@ -22,11 +22,13 @@ export class PrepareCommand extends BaseCommand<PrepareConfig> {
     }
 
     protected override async resolveInput(): Promise<PrepareConfig> {
-        const fileName: DockerComposeFileName = (await InquirerUtilities.prompt(prepareConfigQuestions)).fileName;
+        const rootDir: string = PathUtilities.resolve('.');
+        const composeFileNames: DockerComposeFileName[] = await DockerUtilities.resolveComposeFileNames(rootDir);
+        const fileName: DockerComposeFileName = (await InquirerUtilities.prompt(getPrepareConfigQuestions(composeFileNames))).fileName;
 
         return {
             fileName,
-            rootDir: PathUtilities.resolve('.')
+            rootDir
         };
     }
 

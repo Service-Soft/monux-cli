@@ -6,6 +6,7 @@
 @import "@service-soft/ngx-pwa";
 @import "@service-soft/ngx-error-handling";
 @import "@service-soft/ngx-entity";
+@import "@service-soft/ngx-change-sets";
 @import "@service-soft/ngx-persistence-logger";
 /* the look of every project of the workspace */
 @import "../../../theme.css";

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import { ApiRoute, ImportedUser, USER_FILTER } from '{{=contractPackage}}';
+import { ApiRoute, ImportedUserModel, USER_FILTER } from '{{=contractPackage}}';
 import { $ts, Auth, BadRequestError, Body, Controller, CurrentUser, DeepPartial, Delete, EntityRelations, File, FilterConfig, FilterUtilities, FilterValue, ForbiddenError, FormData, FsUtilities, Get, HttpStatus, inject, JsonUtilities, MembershipServiceInterface, MimeType, Newable, PaginationResult, Param, PasswordCredentials, PasswordCredentialsCreateData, Patch, Post, Property, Repository, repositoryTokenFor, ResetChangeSetResult, Response, RoleServiceInterface, TenantServiceInterface, Transaction, Where, ZIBRI_DI_TOKENS } from 'zibri';
 
 import { Membership, MembershipCreateDto, MembershipUpdateDto, Permissions, PlatformPermissions, PlatformRoles, User, UserCreateDto, UserRow, UserUpdateDto } from '../models';
@@ -175,7 +175,7 @@ export class UserController {
         @Body(UserImportData, { type: MimeType.FORM_DATA }) form: FormData<UserImportData>
     ): Promise<UserRow[]> {
         try {
-            const importedUsers: ImportedUser[] = this.parseImportedUsers(await FsUtilities.readFile(form.value.import.path));
+            const importedUsers: ImportedUserModel[] = this.parseImportedUsers(await FsUtilities.readFile(form.value.import.path));
             const users: User[] = await this.inTransaction(async transaction => {
                 const created: User[] = [];
                 for (const importedUser of importedUsers) {
@@ -344,7 +344,7 @@ export class UserController {
         }
     }
 
-    private parseImportedUsers(content: string): ImportedUser[] {
+    private parseImportedUsers(content: string): ImportedUserModel[] {
         let value: unknown;
         try {
             value = JsonUtilities.parse(content);
@@ -358,7 +358,7 @@ export class UserController {
         return value;
     }
 
-    private isImportedUser(value: unknown): value is ImportedUser {
+    private isImportedUser(value: unknown): value is ImportedUserModel {
         return typeof value === 'object'
             && value != null
             && 'name' in value
@@ -367,7 +367,7 @@ export class UserController {
             && typeof value.email === 'string';
     }
 
-    private async createWithPassword(data: ImportedUser, password: string, transaction: Transaction): Promise<User> {
+    private async createWithPassword(data: ImportedUserModel, password: string, transaction: Transaction): Promise<User> {
         const user: User = await this.userRepository.create(
             { name: data.name, email: data.email, roles: [PlatformRoles.USER] },
             { transaction }

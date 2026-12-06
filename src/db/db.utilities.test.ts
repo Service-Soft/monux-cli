@@ -237,6 +237,54 @@ describe('DbUtilities', () => {
         ]);
     });
 
+    test('configureValKey adds a valkey service to a workspace without one, which every later project shares', async () => {
+        InquirerUtilities['inquire'] = jest.fn(inquireMock({ valKeyComposeServiceName: 'cache' }));
+        expect(await DbUtilities.configureValKey(PathUtilities.resolve('.'))).toBe('cache');
+
+        const service: string[] = [
+            'services:',
+            '',
+            '    cache:',
+            '        image: valkey/valkey:8',
+            '        restart: unless-stopped',
+            '        command:',
+            '            - valkey-server',
+            '            - --requirepass',
+            '            - ${cache_valkey_password}',
+            '            - --appendonly',
+            '            - yes'
+        ];
+        expect(await FsUtilities.readFileLines(mockConstants.DOCKER_COMPOSE_YAML)).toEqual([
+            ...service,
+            '        volumes:',
+            '            - cache-data:/data',
+            '',
+            'volumes:',
+            '    cache-data:'
+        ]);
+        expect(await FsUtilities.readFileLines(mockConstants.DEV_DOCKER_COMPOSE_YAML)).toEqual([
+            ...service,
+            '        ports:',
+            '            - 6379:6379',
+            '        volumes:',
+            '            - cache-data:/data',
+            '',
+            'volumes:',
+            '    cache-data:'
+        ]);
+        expect(await FsUtilities.readFile(mockConstants.ENV)).toMatch(/cache_valkey_password=\S{32}/);
+        // localhost in dev, where the projects run on the machine, the service in docker everywhere else
+        expect(await EnvUtilities.getEnvVariable(DefaultEnvKeys.valKeyHost('cache'), 'dev.docker-compose.yaml', PathUtilities.resolve('.')))
+            .toBe('localhost');
+        expect(await EnvUtilities.getEnvVariable(DefaultEnvKeys.valKeyHost('cache'), 'docker-compose.yaml', PathUtilities.resolve('.')))
+            .toBe('cache');
+
+        // a later project asks nothing and connects to the same service, which is no database of sql
+        InquirerUtilities['inquire'] = jest.fn(inquireMock({}));
+        expect(await DbUtilities.configureValKey(PathUtilities.resolve('.'))).toBe('cache');
+        expect(await DbUtilities['getAvailableDatabases'](PathUtilities.resolve('.'))).toEqual([]);
+    });
+
     afterEach(() => {
         jest.restoreAllMocks();
     });

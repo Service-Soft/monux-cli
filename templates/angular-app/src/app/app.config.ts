@@ -2,6 +2,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, inject } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { authInterceptor, provideAuth } from '@service-soft/ngx-auth/auth';
+import { provideChangeSetService } from '@service-soft/ngx-change-sets/change-sets';
 import { showDialogErrorHandler } from '@service-soft/ngx-error-handling/error-dialog';
 import { provideErrorHandler } from '@service-soft/ngx-error-handling/error-handler';
 import { logErrorHandler, provideLoggerConfig } from '@service-soft/ngx-persistence-logger/logger';
@@ -11,6 +12,7 @@ import { syncBeforeLogout } from '@service-soft/ngx-pwa/sync-before-logout';
 import { ApiRoute, LogApplication } from '{{=contractPackage}}';
 
 import { AppAuthService } from './app-auth.service';
+import { AppChangeSetService } from './app-change-set.service';
 import { routes } from './app.routes';
 import { provideAppNavigation } from './navigation';
 import { provideOffline } from './offline.provider';
@@ -38,6 +40,8 @@ export const appConfig: ApplicationConfig = {
         provideLoggerConfig({ logUrl: `${API_URL}/${ApiRoute.LOGS}`, application: LogApplication.{{=logApplication}} }),
         // every error nothing caught is logged, and shown to the user with what zibri says about it
         provideErrorHandler(logErrorHandler(), showDialogErrorHandler()),
+        // what the history of an entity, like the one in the form of a user, shows of who made a change
+        provideChangeSetService(AppChangeSetService),
         provideOffline()
     ]
 };

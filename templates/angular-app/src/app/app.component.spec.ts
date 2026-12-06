@@ -33,6 +33,8 @@ describe('AppComponent', () => {
         expect(router.parseUrl(router.url).queryParams).toEqual({ returnUrl: '/account' });
         expect(router.url.startsWith('/login')).toBe(true);
         expect(page.querySelector('input[type="email"]')).not.toBeNull();
+        // in the section of every page, as the login draws only its heading and form
+        expect(page.querySelector('main section ngx-login')).not.toBeNull();
         // the navbar shows only the title to somebody who is not logged in, next to the languages of the language switcher
         expect([...page.querySelectorAll('header a:not([hreflang])')].map(a => a.getAttribute('href'))).toEqual(['/']);
     });

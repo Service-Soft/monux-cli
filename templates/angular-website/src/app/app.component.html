@@ -2,8 +2,13 @@
 <main class="min-h-screen">
     <router-outlet />
 </main>
-<ngx-footer [rows]="footerRows" [components]="footerComponents" />
+<!-- the server renders the footer, which the browser takes over only once it is seen, so the page responds sooner -->
+@defer (hydrate on viewport) {
+    <ngx-footer [rows]="footerRows" [components]="footerComponents" />
+}
 {{#tracking}}
-<!-- lets a visitor change what they allowed, as easily as they chose it -->
-<ngx-privacy-settings />
+<!-- lets a visitor change what they allowed, as easily as they chose it. Taken over by the browser on its first use -->
+@defer (hydrate on interaction) {
+    <ngx-privacy-settings />
+}
 {{/tracking}}

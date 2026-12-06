@@ -1,11 +1,12 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, resource, ResourceRef, Signal } from '@angular/core';
 import { ActivatedRouteSnapshot, Router } from '@angular/router';
-import { faBuilding, faCheck } from '@fortawesome/free-solid-svg-icons';
+import { faBuilding } from '@fortawesome/free-solid-svg-icons/faBuilding';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { ButtonComponent } from '@service-soft/ui/button';
 import { IconComponent, IconDefinition } from '@service-soft/ui/icon';
 import { MenuComponent, MenuItemComponent, MenuTriggerDirective } from '@service-soft/ui/menu';
-import { ApiRoute, OwnTenantData } from '{{=contractPackage}}';
+import { ApiRoute, OwnTenantModel } from '{{=contractPackage}}';
 import { firstValueFrom } from 'rxjs';
 
 import { AppAuthService } from '../../app-auth.service';
@@ -51,10 +52,10 @@ export class TenantSwitcherComponent {
     private readonly router: Router = inject(Router);
 
     // the names of the tenants of the user, read again for another login
-    private readonly ownTenants: ResourceRef<OwnTenantData[] | undefined> = resource({
+    private readonly ownTenants: ResourceRef<OwnTenantModel[] | undefined> = resource({
         params: () => this.authService.currentUser()?.id,
         loader: async () => await firstValueFrom(
-            this.http.get<OwnTenantData[]>(`${environment.{{=apiPrefix}}_base_url}/${ApiRoute.TENANTS}/mine`)
+            this.http.get<OwnTenantModel[]>(`${environment.{{=apiPrefix}}_base_url}/${ApiRoute.TENANTS}/mine`)
         )
     });
 
@@ -66,7 +67,7 @@ export class TenantSwitcherComponent {
 
     protected readonly choices: Signal<TenantChoice[]> = computed(() => {
         const activeTenantId: string | undefined = this.authService.activeTenantId();
-        const tenants: OwnTenantData[] = this.ownTenants.hasValue() ? this.ownTenants.value() : [];
+        const tenants: OwnTenantModel[] = this.ownTenants.hasValue() ? this.ownTenants.value() : [];
         const all: Omit<TenantChoice, 'isCurrent'>[] = this.authService.currentUser()?.platformPermissions.length
             ? [{ id: undefined, name: $localize`:@@tenantSwitcher.all:All tenants` }]
             : [];

@@ -1,11 +1,11 @@
 import { Property } from '@service-soft/ngx-entity/entity';
-import { InvitationData } from '{{=contractPackage}}';
+import { InvitationModel } from '{{=contractPackage}}';
 
 /**
  * An open invitation, as the admin app lists it. It is sent with the dialog of the users page, see
  * InvitationDialogComponent, and the api never changes it.
  */
-export class Invitation implements InvitationData {
+export class Invitation implements InvitationModel {
     @Property.string({ displayName: $localize`:@@invitation.id:Id`, format: 'uuid', readonly: true, display: false })
     id!: string;
 
